@@ -5,7 +5,7 @@ Use a short-lived branch for each coherent change, for example `feat/docker-laun
 ## Change and verification
 
 - Keep one behavior and its regression test together. Separate independent cleanup, formatting and generated artifacts.
-- Run `npm.cmd run check` for the UI tests, TypeScript check, Rust library tests and all bundled engine examples. Run `npm.cmd run check:engines -- .\engines.local` to test a private folder. Run `build.bat` for desktop changes and launch with `run.bat`. Use `git diff --check` before staging.
+- Run `npm.cmd run check` for the UI tests, TypeScript check, Rust library tests and all bundled engine examples. Run `npm.cmd run check:engines -- .\engines.local` to test a private folder. On Windows, build with `build.bat` and launch with `run.bat`. On Linux, use `npm` in place of `npm.cmd` and follow the [Linux build instructions](docs/README.md#linux-desktop). Use `git diff --check` before staging.
 - For a real engine or model update, verify startup, a generated response, stop and restart on compatible hardware. Report any skipped checks. The synthetic tests do not launch engines.
 - Before staging, run `npm.cmd run check:source`. It compares tracked and nonignored untracked paths with [the source manifest](scripts/source-files.json) and checks for common credential and machine path patterns. Review unexpected files individually. Keep private files ignored. Add only intended public files to the manifest.
 - After committing, `npm.cmd run export:source` builds a history-free ZIP and checksum from HEAD under `public-export/`. Inspect the extracted files, perform a separate secret scan, review licenses and test the extracted archive before distributing it.

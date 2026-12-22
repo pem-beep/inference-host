@@ -7,11 +7,13 @@
 #      LLAMA_SERVER, FAST_MTP_SERVER, INFERNIX_SERVER, PI_MODELS_FILE
 #      (LLM_CONTROL_SETTINGS points at an explicit settings file)
 #   2. settings.local.toml   (personal, gitignored)
-#   3. settings.toml         (this file)
+#   3. settings.toml         (Windows defaults)
 #
-# run.bat and dev.bat select settings.local.toml if present, unless you
+# Linux defaults to $XDG_CONFIG_HOME/inference-host/settings.local.toml
+# (usually ~/.config/inference-host/settings.local.toml).
+# Windows run.bat and dev.bat select settings.local.toml if present, unless you
 # set LLM_CONTROL_SETTINGS. An explicit file replaces both defaults.
-# Otherwise the app looks in its working directory and beside the executable.
+# On Windows the app searches its working directory and the executable folder.
 # Relative paths resolve beside the settings file. Use forward slashes.
 
 # Folder scanned for models: *.gguf for llama.cpp, *.ninfer for NInfer,
@@ -22,13 +24,13 @@ model_dir = "models"
 # Where presets and runtime state are stored.
 data_dir = "data/llm-control-panel"
 
-# Path to llama-server.exe. Leave empty if you do not use llama.cpp.
+# Path to llama-server (llama-server.exe on Windows). Leave empty if unused.
 llama_server = ""
 
-# Path to a llama-server.exe built with FastMTP support. Optional.
+# Path to the llama-server build with FastMTP support. Optional.
 fast_mtp_server = ""
 
-# Path to infernix-serve.exe. Environment override: INFERNIX_SERVER.
+# Path to infernix-serve (infernix-serve.exe on Windows). Environment override: INFERNIX_SERVER.
 infernix_server = ""
 
 # Prepared Strata repository (.venv, engine, strata-*.json configurations).

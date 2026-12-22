@@ -1,16 +1,35 @@
 # Inference Host guide
 
-[Quickstart](../README.md#quickstart) · [Engine setup](ENGINES.md) · [Compatibility notes](COMPATIBILITY.md) · [Architecture](ARCHITECTURE.md)
+[Quickstart](../README.md#quickstart) · [Linux desktop](#linux-desktop) · [Engine setup](ENGINES.md) · [Compatibility notes](COMPATIBILITY.md) · [Architecture](ARCHITECTURE.md)
 
 [Runtime](#runtime) · [Engines](#engines) · [Models](#models) · [Connect a client](#connect-a-client) · [Monitor](#monitor) · [Help](#help)
 
 The screenshots use an example library of 31 files across five engines. Filenames, sizes and presets are illustrative. Monitor shows live measurements from a local Basalt session. Check [engine compatibility](COMPATIBILITY.md) before choosing a model.
 
+## Linux desktop
+
+Linux support is experimental. Build from a source checkout with Git, Node.js 24, npm, Rust stable and the [Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/#linux). On Ubuntu 24.04, install the desktop libraries and build from the repository root.
+
+```sh
+sudo apt-get update
+sudo apt-get install -y build-essential pkg-config libwebkit2gtk-4.1-dev \
+  libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev
+npm ci
+npm run tauri build -- --no-bundle
+./src-tauri/target/release/llm-control-panel
+```
+
+If you set `CARGO_TARGET_DIR`, run the executable from its `release` subdirectory. Open the app as your desktop user. In **Local setup**, choose a folder with a GGUF file and select a Linux build of `llama-server` with execute permission. Save the paths and start the model in **Runtime**. Check the model ID with **Test endpoint**, then send a short request from a client.
+
+Linux keeps settings in `~/.config/inference-host/settings.local.toml` and presets and runtime state in `~/.local/share/inference-host/`. It honors `XDG_CONFIG_HOME` and `XDG_DATA_HOME`. Use `LLM_CONTROL_SETTINGS` to select an existing configuration explicitly. Windows paths and Linux paths differ, so keep separate settings for each OS.
+
+The desktop app and native engines can run without Docker. NInfer uses a separate container and mounts an existing named volume read-only for inference. Select the Docker context that owns that volume and keep matching local files available for discovery. A separate Docker daemon has its own storage even if a volume has the same name.
+
 ## Runtime
 
 Open **Local setup** while the server is stopped to change the shared model folder or configure another engine. **Save paths** updates `settings.local.toml` and rescans immediately. It leaves your presets and client settings in place.
 
-For manual setup, copy [settings.toml](../settings.toml) to `settings.local.toml` if the local file is missing. Relative paths resolve beside the settings file. Environment variables take precedence and lock the corresponding fields. If `LLM_CONTROL_SETTINGS` selects a file with a different name, edit that file directly. Restart after manual edits.
+For manual setup on Windows, copy [settings.toml](../settings.toml) to `settings.local.toml` if the local file is missing. Relative paths resolve beside the settings file. Environment variables take precedence and lock the corresponding fields. If `LLM_CONTROL_SETTINGS` selects a file with a different name, edit that file directly. Restart after manual edits.
 
 Before launch, the host checks the selected settings and required local files, including supported split models and draft companions. If you restore a missing file, select **Check again**. Only the running engine can confirm model compatibility.
 
@@ -28,7 +47,7 @@ Select an engine, then choose a matching file. **Inference Host controls** lists
 
 ### Docker and Strata
 
-- **NInfer** is hidden on first use unless a saved NInfer preset exists. Enable it under **Manage engines**. In `settings.local.toml`, set `ninfer_image` to your local server image, `ninfer_volume` to an existing named volume and `ninfer_helper_image` to a trusted local image with Python 3. Restart the app. Use **Manage Docker storage** to check that filenames match the Windows discovery files. The host does not pull images or provision storage.
+- **NInfer** is hidden on first use unless a saved NInfer preset exists. Enable it under **Manage engines**. In `settings.local.toml`, set `ninfer_image` to your local server image, `ninfer_volume` to an existing named volume and `ninfer_helper_image` to a trusted local image with Python 3. Restart the app. Use **Manage Docker storage** to check that filenames match the local discovery files. The host does not pull images or provision storage.
 - **Other Docker engines** can use a [single-file, read-only mount](ENGINES.md#docker-servers). Docker Desktop can use WSL 2. The host does not launch processes directly in a WSL distribution.
 - **Strata** needs a prepared repository with its Python environment, engine, packs and configurations. Set `strata_dir` and choose the memory mode in Runtime. The host writes a generated configuration under `data_dir` and preserves the source configuration. This adapter serves one text request at a time.
 
@@ -40,10 +59,14 @@ Search by filename or engine. Here, **Qwen** matches 13 of 31 files. Each file a
 
 ## Connect a client
 
-Once the server is ready, open **Runtime → Connect client**. The dialog reads the model IDs from `/v1/models` and includes context and output limits when it can match the running preset. You can check the served IDs directly in PowerShell.
+Once the server is ready, open **Runtime → Connect client**. The dialog reads the model IDs from `/v1/models` and includes context and output limits when it can match the running preset. You can also query the endpoint from a terminal.
 
 ```powershell
 (Invoke-RestMethod http://127.0.0.1:8080/v1/models).data.id
+```
+
+```sh
+curl -fsS http://127.0.0.1:8080/v1/models
 ```
 
 <p align="center">
