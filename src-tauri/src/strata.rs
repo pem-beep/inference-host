@@ -120,6 +120,9 @@ pub fn plan(paths: &AppPaths, preset: &Preset) -> Result<LaunchPlan, String> {
     if runtime.context == 0 {
         return Err("Strata context must be greater than zero".into());
     }
+    if !paths.strata_dir.is_dir() {
+        return Err("Choose a prepared Strata directory in Local setup.".into());
+    }
     let cfg = read_config(&paths.strata_dir, &runtime.model)?;
     if cfg["model_name"].as_str() != Some(&runtime.model_id) {
         return Err("Strata model ID does not match the selected configuration; select the configuration again".into());
@@ -138,17 +141,19 @@ pub fn plan(paths: &AppPaths, preset: &Preset) -> Result<LaunchPlan, String> {
         .unwrap_or_else(|| paths.strata_dir.clone());
     for key in ["exe", "tokenizer"] {
         let value = cfg[key].as_str().unwrap();
-        if !cwd.join(value).exists() {
+        let path = cwd.join(value);
+        let present = if key == "exe" { path.is_file() } else { path.exists() };
+        if value.trim().is_empty() || !present {
             return Err(format!(
                 "Strata {key} is missing: {}",
-                cwd.join(value).display()
+                path.display()
             ));
         }
     }
     for flag in ["--pack", "--native", "--ple-gguf", "--mtp"] {
         let value =
             arg(&cfg, flag).ok_or_else(|| format!("Strata configuration is missing {flag}"))?;
-        if !cwd.join(value).exists() {
+        if value.trim().is_empty() || !cwd.join(value).exists() {
             return Err(format!(
                 "Strata {flag} path is missing: {}",
                 cwd.join(value).display()

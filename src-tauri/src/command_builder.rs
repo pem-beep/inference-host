@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use crate::{
     domain::{INFERNIX, LLAMA_CPP, LaunchPlan, NINFER, Preset, STRATA},
     model_catalog::{GLIMMER_DRAFT, GLIMMER_MODEL, GLIMMER_VISION, fast_mtp_draft, is_fast_mtp_target},
@@ -31,6 +33,12 @@ pub fn build(paths: &AppPaths, preset: &Preset) -> Result<LaunchPlan, String> {
     let capability = crate::engines::registry()
         .get(&runtime.backend)
         .ok_or_else(|| format!("Unsupported backend: {}", runtime.backend))?;
+    if runtime.concurrency == 0 {
+        return Err("Choose at least one concurrent slot.".into());
+    }
+    if runtime.model.trim().is_empty() || runtime.model_id.trim().is_empty() {
+        return Err("Select a model in Models to set the served model ID.".into());
+    }
     if !capability.kv_types.contains(&runtime.kv_type) {
         return Err(format!(
             "Unsupported {} KV type: {}",
@@ -47,9 +55,26 @@ pub fn build(paths: &AppPaths, preset: &Preset) -> Result<LaunchPlan, String> {
     if runtime.backend == STRATA {
         return crate::strata::plan(paths, preset);
     }
+    if !paths.model_dir.is_dir() {
+        return Err("Choose an existing model folder in Local setup.".into());
+    }
+    if !glimmer && runtime.model.contains(['/', '\\', ':']) {
+        return Err("Select a file directly inside the model folder.".into());
+    }
     let model = paths.model_dir.join(&runtime.model);
-    if (!glimmer && model.parent() != Some(paths.model_dir.as_path())) || !model.is_file() {
-        return Err(format!("Model is not in {}", paths.model_dir.display()));
+    if !model.is_file() {
+        return Err(format!("Model file missing: {}. Rescan Models and select an available file.",
+            model.display()));
+    }
+    let split_model = match runtime.backend.as_str() {
+        INFERNIX => Some("infernix"),
+        LLAMA_CPP => Some("gguf"),
+        _ => None,
+    };
+    if let Some(ext) = split_model
+        && model.extension().is_some_and(|e| e.eq_ignore_ascii_case(ext))
+    {
+        check_shards(&runtime.model, &paths.model_dir)?;
     }
 
     if !crate::model_catalog::accepts(&runtime.backend, &model) {
@@ -68,13 +93,44 @@ pub fn build(paths: &AppPaths, preset: &Preset) -> Result<LaunchPlan, String> {
     }
 }
 
+// Only recognize the standard five-digit split convention. Never inspect weight contents.
+fn check_shards(file: &str, dir: &Path) -> Result<(), String> {
+    let Some((stem, ext)) = file.rsplit_once('.') else { return Ok(()) };
+    let Some((prefix, count)) = stem.rsplit_once("-of-") else { return Ok(()) };
+    let Some((base, index)) = prefix.rsplit_once('-') else { return Ok(()) };
+    if ![index, count].iter().all(|s| s.len() == 5 && s.bytes().all(|b| b.is_ascii_digit())) {
+        return Ok(());
+    }
+    let count: u32 = count.parse().unwrap();
+    if count < 2 {
+        return Ok(());
+    }
+    if index != "00001" {
+        return Err(format!("Select the first model shard: {base}-00001-of-{count:05}.{ext}"));
+    }
+    // Bound filesystem work on untrusted filenames. Include the last shard even for huge sets.
+    const MAX_SHARD_CHECKS: usize = 128;
+    for i in (2..count).take(MAX_SHARD_CHECKS - 2).chain(std::iter::once(count)) {
+        let name = format!("{base}-{i:05}-of-{count:05}.{ext}");
+        if !dir.join(&name).is_file() {
+            return Err(format!("Missing model shard: {name}. Place all parts in the same folder."));
+        }
+    }
+    Ok(())
+}
+
+fn require_server(path: &Path, key: &str) -> Result<(), String> {
+    if !crate::engines::valid_executable(path) {
+        return Err(format!("Choose an existing .exe in Local setup ({key})."));
+    }
+    Ok(())
+}
+
 fn infernix_plan(paths: &AppPaths, preset: &Preset) -> Result<LaunchPlan, String> {
     let r = &preset.runtime;
     let g = &preset.generation;
-    if !paths.infernix_server.is_file() {
-        return Err("Infernix executable not found. Set INFERNIX_SERVER or infernix_server in settings.local.toml.".into());
-    }
-    if r.concurrency == 0 || r.concurrency > 8 {
+    require_server(&paths.infernix_server, "infernix_server")?;
+    if r.concurrency > 8 {
         return Err("Infernix supports 1 to 8 concurrent slots".into());
     }
     if r.kv_capacity > 0 && r.kv_capacity < r.context {
@@ -241,32 +297,12 @@ fn ninfer_plan(preset: &Preset, docker: &crate::settings::NinferDocker) -> Launc
 fn llama_plan(paths: &AppPaths, preset: &Preset) -> Result<LaunchPlan, String> {
     let runtime = &preset.runtime;
     let fast_mtp = is_fast_mtp_target(&runtime.model);
-    let program = if fast_mtp {
-        &paths.fast_mtp_server
+    let (program, key) = if fast_mtp {
+        (&paths.fast_mtp_server, "fast_mtp_server")
     } else {
-        &paths.llama_server
+        (&paths.llama_server, "llama_server")
     };
-    if program.as_os_str().is_empty() {
-        let variable = if fast_mtp {
-            "FAST_MTP_SERVER"
-        } else {
-            "LLAMA_SERVER"
-        };
-        let key = if fast_mtp {
-            "fast_mtp_server"
-        } else {
-            "llama_server"
-        };
-        return Err(format!(
-            "llama-server is not configured. Set the {variable} environment variable or {key} in settings.local.toml."
-        ));
-    }
-    if !program.is_file() {
-        return Err(format!(
-            "Server executable not found: {}",
-            program.display()
-        ));
-    }
+    require_server(program, key)?;
     let mut plan = crate::engines::cli(LLAMA_CPP)?
         .plan(&paths.model_dir.join(&runtime.model), preset, program)?;
     let args = &mut plan.args;
@@ -519,12 +555,106 @@ mod tests {
     }
 
     #[test]
+    fn launch_rechecks_native_paths_and_preset_values_without_running_the_server() {
+        use std::fs;
+        let dir = std::env::temp_dir().join(format!("native-check-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let mut paths = paths_with_model(&dir);
+        let mut p = preset(0, "none");
+        p.runtime.backend = INFERNIX.into();
+        assert!(launch(&paths, &p, false).unwrap_err().contains("infernix_server"));
+        fs::write(&paths.infernix_server, []).unwrap();
+        assert!(launch(&paths, &p, false).is_ok());
+        p.runtime.concurrency = 0;
+        assert!(launch(&paths, &p, false).unwrap_err().contains("slot"));
+        p.runtime.concurrency = 1;
+        p.runtime.model_id.clear();
+        assert!(launch(&paths, &p, false).unwrap_err().contains("model ID"));
+        p.runtime.model_id = "local".into();
+        p.runtime.backend = LLAMA_CPP.into();
+        p.runtime.kv_type = "f16".into();
+        p.runtime.model = "model-00001.gguf".into();
+        fs::write(dir.join(&p.runtime.model), []).unwrap();
+        paths.llama_server = Default::default();
+        assert!(launch(&paths, &p, false).unwrap_err().contains("llama_server"));
+        paths.llama_server = dir.join("wrong.txt");
+        fs::write(&paths.llama_server, []).unwrap();
+        assert!(launch(&paths, &p, false).unwrap_err().contains(".exe"));
+        paths.llama_server = paths.infernix_server.clone();
+        assert!(launch(&paths, &p, false).is_ok());
+        fs::remove_file(dir.join(&p.runtime.model)).unwrap();
+        assert!(launch(&paths, &p, false).unwrap_err().contains("model-00001.gguf"));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn split_models_require_the_first_shard_and_its_companions() {
+        use std::fs;
+        let dir = std::env::temp_dir().join(format!("split-check-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let paths = paths_with_model(&dir);
+        fs::write(&paths.llama_server, []).unwrap();
+        fs::write(&paths.infernix_server, []).unwrap();
+        for (backend, ext, kv) in [(LLAMA_CPP, "gguf", "f16"), (INFERNIX, "infernix", "int8")] {
+            let mut p = preset(0, "none");
+            p.runtime.backend = backend.into();
+            p.runtime.kv_type = kv.into();
+            p.runtime.model = format!("model-00001-of-00003.{ext}");
+            fs::write(dir.join(&p.runtime.model), []).unwrap();
+            let second = format!("model-00002-of-00003.{ext}");
+            let third = format!("model-00003-of-00003.{ext}");
+            assert!(launch(&paths, &p, false).unwrap_err().contains(&second));
+            fs::write(dir.join(&second), []).unwrap();
+            assert!(launch(&paths, &p, false).unwrap_err().contains(&third));
+            fs::write(dir.join(&third), []).unwrap();
+            launch(&paths, &p, false).unwrap();
+            p.runtime.model = third;
+            assert!(launch(&paths, &p, false).unwrap_err().contains("first model shard"));
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn strata_preview_validates_prepared_files_without_writing_runtime_config() {
+        use std::fs;
+        let dir = std::env::temp_dir().join(format!("strata-check-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let paths = paths_with_model(&dir);
+        let mut p = preset(0, "mtp4");
+        p.runtime.backend = STRATA.into();
+        p.runtime.model = "strata-check.json".into();
+        assert!(launch(&paths, &p, false).unwrap_err().contains("Strata directory"));
+        let py = if cfg!(windows) { ".venv/Scripts/python.exe" } else { ".venv/bin/python" };
+        let root = &paths.strata_dir;
+        fs::create_dir_all(root.join(py).parent().unwrap()).unwrap();
+        fs::write(root.join(py), []).unwrap();
+        let cfg = serde_json::json!({
+            "model_name": p.runtime.model_id,
+            "tokenizer": "tokenizer",
+            "exe": "engine.exe",
+            "args": ["--pack", "pack", "--native", "weights.gguf",
+                     "--ple-gguf", "weights.gguf", "--mtp", "draft"]
+        });
+        fs::write(root.join(&p.runtime.model), cfg.to_string()).unwrap();
+        fs::create_dir(root.join("pack")).unwrap();
+        for name in ["tokenizer", "engine.exe", "weights.gguf"] {
+            fs::write(root.join(name), []).unwrap();
+        }
+        assert!(launch(&paths, &p, false).unwrap_err().contains("--mtp"));
+        fs::create_dir(root.join("draft")).unwrap();
+        launch(&paths, &p, false).unwrap();
+        assert!(!paths.data_dir.join("strata-runtime.json").exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn saved_models_follow_discovery_rules() {
         let dir = std::env::temp_dir().join(format!("model-rules-{}", std::process::id()));
         std::fs::create_dir(&dir).unwrap();
         let paths = paths_with_model(&dir);
         std::fs::write(&paths.infernix_server, b"").unwrap();
         let mut p = preset(0, "none");
+        std::fs::write(dir.join("first-00002-of-00002.INFERNIX"), b"").unwrap();
         for (backend, file, accepted) in [
             (NINFER, "base.NINFER", true),
             (NINFER, "other.gguf", false),
@@ -600,8 +730,10 @@ mod tests {
         assert!(plan.args.windows(2).any(|p| p == ["--spec-type", "draft-dflash2"]));
         assert!(plan.args.contains(&"--mmproj".into()));
         std::fs::remove_file(dir.join(GLIMMER_DRAFT)).unwrap();
-        assert!(build(&paths, &config).is_err());
+        assert!(launch(&paths, &config, false).unwrap_err().contains("draft missing"));
         config.runtime.spec = "none".into();
+        std::fs::remove_file(dir.join(GLIMMER_VISION)).unwrap();
+        assert!(launch(&paths, &config, false).unwrap_err().contains("projector missing"));
         config.runtime.vision = false;
         let args = build(&paths, &config).unwrap().args;
         assert!(args.contains(&"--no-mmproj".into()));

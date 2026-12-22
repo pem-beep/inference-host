@@ -1,6 +1,6 @@
 import { activeBackend, initialHidden, visibleData } from "./ManageEngines";
 import { servedModels } from "./clientConfigs";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   loadBootstrap,
   deletePreset,
@@ -36,6 +36,30 @@ const initialStatus: RuntimeStatus = {
   preset: null,
   startedAt: null,
 };
+
+// The same Rust planner validates preview, launch and the inline check.
+// Match the result to the exact inputs, including a refreshed catalog.
+function useLaunchCheck(preset: Preset | null) {
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{ preset: Preset; attempt: number; error: string }>();
+  useEffect(() => {
+    if (!preset) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      let error = "";
+      try { await previewLaunch(preset); }
+      catch (reason) { error = String(reason) || "Could not check launch settings."; }
+      if (active) setResult({ preset, attempt, error });
+    }, 160);
+    return () => { active = false; clearTimeout(timer); };
+  }, [preset, attempt]);
+  const current = result?.preset === preset && result?.attempt === attempt;
+  return {
+    pending: !!preset && !current,
+    error: current ? result?.error : undefined,
+    retry: () => setAttempt(n => n + 1),
+  };
+}
 
 export function useRuntime() {
   const [hidden, setHidden] = useState<string[]>([]);
@@ -120,9 +144,9 @@ export function useRuntime() {
     };
   }, []);
 
-  const makePreset = (runtime: RuntimeSettings): Preset => ({
+  const draft = useMemo<Preset | null>(() => runtime && data ? ({
     schemaVersion: 1,
-    name: presetName.trim() || runtime.model,
+    name: runtime.model,
     runtime,
     generation: {
       ...generation,
@@ -131,7 +155,10 @@ export function useRuntime() {
         generation.reasoningEffort,
       ),
     },
-  });
+  }) : null, [runtime, generation, data]);
+
+  const check = useLaunchCheck(status.phase === "stopped" && draft?.runtime.model ? draft : null);
+  const preset = draft && { ...draft, name: presetName.trim() || draft.name };
 
   const runAction = async (action: () => Promise<string>) => {
     try {
@@ -165,8 +192,7 @@ export function useRuntime() {
   };
 
   const save = async () => {
-    if (!runtime) return;
-    const preset = makePreset(runtime);
+    if (!preset) return;
     await updatePresets(
       () => savePreset(preset),
       `Saved ${preset.runtime.backend} configuration “${preset.name}”.`,
@@ -196,19 +222,19 @@ export function useRuntime() {
   };
 
   const inspect = async () => {
-    if (!runtime) return;
+    if (!preset) return;
     await runAction(async () => {
-      const plan = await previewLaunch(makePreset(runtime));
+      const plan = await previewLaunch(preset);
       return [plan.program, ...plan.args].join(" ");
     });
   };
 
   const start = async () => {
-    if (!runtime) return;
+    if (!preset || check.pending || check.error) return;
     await runLifecycleAction(async () => {
       clearLogs();
       setOutput("Starting runtime...");
-      const next = await startRuntime(makePreset(runtime));
+      const next = await startRuntime(preset);
       setStatus(next);
       return next.message;
     });
@@ -247,6 +273,7 @@ export function useRuntime() {
   }
 
   const actions = {
+    check,
     noLogs: data?.noLogs ?? false,
     busy: pendingActions > 0,
     save,

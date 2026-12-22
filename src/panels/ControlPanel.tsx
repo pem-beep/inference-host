@@ -71,7 +71,8 @@ export function ControlPanel({
   const missingDockerSetup = runtime.backend === "NInfer" && !ninferConfigured;
   const missingDockerModel = runtime.backend === "NInfer" &&
     dockerNames !== null && !dockerNames.includes(runtime.model);
-  const canStart = stopped && !actions.busy && !storageBusy && !!runtime.model &&
+  const check = actions.check;
+  const canStart = !check.pending && !check.error && stopped && !actions.busy && !storageBusy && !!runtime.model &&
     !missingDockerSetup && !missingDockerModel;
   const canStop = !stopped && !external && status.phase !== "stopping";
   const visibleLogs = actions.noLogs ? [] : visibleLogLines(logs, showStats);
@@ -105,7 +106,7 @@ export function ControlPanel({
             </button>
           ) : !external && (
             <button type="button" className="primary" onClick={() => void actions.start()} disabled={!canStart}>
-              <Glyph name="play" /> Start runtime
+              <Glyph name="play" /> {check.pending ? "Checking launch…" : "Start runtime"}
             </button>
           )}
           <button type="button" onClick={() => void actions.testEndpoint()} disabled={actions.busy || !(external || status.phase === "ready")}>
@@ -124,6 +125,11 @@ export function ControlPanel({
       {stopped && !missingDockerSetup && missingDockerModel && (
         <p className="runtime-message">Add this model under Engines → NInfer → Manage Docker storage before starting NInfer.</p>
       )}
+      {stopped && !missingDockerSetup && !missingDockerModel && check.error &&
+        <div className="launch-issue" role="status">
+          <span>{check.error}</span>
+          <button type="button" onClick={check.retry}>Check again</button>
+        </div>}
       <output className="action-output" hidden={!output}>{output}</output>
 
       <div className="runtime-footer">

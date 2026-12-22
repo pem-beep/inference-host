@@ -29,10 +29,12 @@
 .action-output { display: block; font: 12px/1.55 var(--font-mono); overflow-wrap: anywhere; white-space: pre-wrap; }
 .action-output[hidden] { display: none; }
 .runtime-footer { position: relative; padding: 13px 26px; border-top: 1px solid var(--line); }
-.engine-tools { display: flex; align-items: center; gap: 10px; }
-.setup-link { border: 0; background: none; padding: 1px 0; font-size: 13px; font-weight: 600; color: var(--ink); }
+.engine-tools, .launch-issue { display: flex; align-items: center; gap: 10px; }
+.launch-issue { padding: 12px 26px; border-top: 1px solid #533728; background: #291f1b; color: #ffbf99; font-size: 13px; line-height: 1.5; }
+.launch-issue span { flex: 1; overflow-wrap: anywhere; }
+.launch-issue button, .setup-link { border: 0; background: none; padding: 1px 0; font-size: 13px; font-weight: 600; color: var(--ink); }
 .setup-link { float: right; gap: 7px; color: var(--muted); }
-.setup-link:hover { color: var(--accent); }
+.launch-issue button:hover, .setup-link:hover { color: var(--accent); }
 .runtime-diagnostics { border: none; margin: 0; padding: 0; }
 .runtime-diagnostics summary { display: inline-flex; align-items: center; gap: 8px; list-style: none; vertical-align: middle; }
 .runtime-diagnostics[open] summary svg:last-child { transform: rotate(90deg); }
