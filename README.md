@@ -31,21 +31,20 @@ npm.cmd ci
 .\build.bat
 ```
 
-### 2. Configure llama.cpp
+### 2. Choose your files
 
-Copy [`settings.toml`](settings.toml) to `settings.local.toml` unless you already have a local copy. Edit these two entries in your local copy.
+Extract llama.cpp and run `.\run.bat`. In **Local setup**, choose **llama.cpp**.
 
-```toml
-model_dir = "models"
-llama_server = "bin/llama.cpp/llama-server.exe"
-```
+1. For **Model folder**, choose the folder containing your GGUF file. The host scans only the top level.
+2. For **Server executable**, browse to `llama-server.exe`.
+3. Select **Save paths**. The host saves your choices in `settings.local.toml` and scans the folder.
 
-Extract llama.cpp into `bin/llama.cpp/` and place your GGUF file directly in `models/`, or use your existing paths. Relative paths resolve from the folder containing the settings file. The host scans only the top level of the model folder.
+You can reopen **Local setup** from **Runtime** or **Engines** while the server is stopped.
 
 ### 3. Start a model
 
-1. Run `.\run.bat`. In **Models**, select **llama.cpp** beside your file.
-2. In **Runtime**, start with one slot. Select **Start runtime** and wait for **Ready**.
+1. In **Runtime**, select your model and start with one slot.
+2. Resolve any launch warnings, then select **Start runtime** and wait for **Ready**.
 3. Select **Test endpoint** to check the model ID. Name the preset and select **Save current**.
 
 ## Connect a client

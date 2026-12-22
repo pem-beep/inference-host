@@ -1,7 +1,7 @@
 # Inference Host public template. Keep personal values in settings.local.toml.
 #
-# Copy this file to settings.local.toml (gitignored) and override the values
-# for your machine. Precedence, highest first:
+# Local setup saves paths in settings.local.toml (gitignored). For manual
+# setup, copy this template once. Precedence, highest first:
 #
 #   1. Environment variables: LLM_MODEL_DIR, LLM_CONTROL_DATA_DIR,
 #      LLAMA_SERVER, FAST_MTP_SERVER, INFERNIX_SERVER, PI_MODELS_FILE

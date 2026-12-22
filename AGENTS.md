@@ -16,9 +16,9 @@ Check the [engine compatibility notes](docs/COMPATIBILITY.md) before changing a 
 
 ## Configure a machine
 
-1. Install the server and obtain compatible models separately. Copy [settings.toml](settings.toml) to `settings.local.toml` once. Preserve an existing local file. Set `model_dir`, writable `data_dir` and only the executable paths you need. Use one quoted string per line and forward slashes. Relative paths resolve beside the settings file.
+1. Install the server and obtain compatible models separately. Use **Local setup** in the stopped app, or copy [settings.toml](settings.toml) to `settings.local.toml` once for manual setup. Preserve an existing local file. Set `model_dir`, writable `data_dir` and only the executable paths you need. Use one quoted string per line and forward slashes. Relative paths resolve beside the settings file.
 2. Leave `pi_models`, `hermes_config` and `deepseek_config` empty unless you want the host to edit those clients' configuration after startup. Keep secrets out of arguments, presets and engine definitions. Inspect command displays resolved arguments.
-3. Use `run.bat` from a trusted checkout. It selects the local file when present. `LLM_CONTROL_SETTINGS` selects one explicit file. Individual environment variables take precedence. Restart the panel after configuration changes.
+3. Use `run.bat` from a trusted checkout. It selects the local file when present. `LLM_CONTROL_SETTINGS` selects one explicit file. Individual environment variables take precedence. Restart after manual edits. **Save paths** in the app applies changes immediately.
 
 ## Add an engine without changing source
 

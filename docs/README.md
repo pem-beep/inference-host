@@ -8,6 +8,12 @@ The screenshots use an example library of 31 files across five engines. Filename
 
 ## Runtime
 
+Open **Local setup** while the server is stopped to change the shared model folder or configure another engine. **Save paths** updates `settings.local.toml` and rescans immediately. It leaves your presets and client settings in place.
+
+For manual setup, copy [settings.toml](../settings.toml) to `settings.local.toml` if the local file is missing. Relative paths resolve beside the settings file. Environment variables take precedence and lock the corresponding fields. If `LLM_CONTROL_SETTINGS` selects a file with a different name, edit that file directly. Restart after manual edits.
+
+Before launch, the host checks the selected settings and required local files, including supported split models and draft companions. If you restore a missing file, select **Check again**. Only the running engine can confirm model compatibility.
+
 The top panel shows the running server. The editor below holds the settings for your next launch. Use **Runtime diagnostics → Inspect command** to review what the host will send before starting.
 
 In this example, the Coding preset gives Basalt a 128K context and a 16K output limit. The pack includes DFlash2 and MTP. **Engine default** means Basalt chooses the drafter.
