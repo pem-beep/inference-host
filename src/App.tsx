@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { defaultRuntime } from "./runtimeSettings";
+import { defaultRuntime, needsSetup } from "./runtimeSettings";
+import { Setup } from "./Setup";
 import { ControlTab } from "./ControlTab";
 import { TabBar } from "./TabBar";
 import { tabs, type Tab } from "./tabs";
@@ -46,6 +47,8 @@ export default function App() {
   const [dockerNames, setDockerNames] = useState<string[] | null>(null);
   const [tab, setTab] = useState<Tab>("control");
 
+  // undefined only until the user has opened or dismissed first-run setup.
+  const [setup, setSetup] = useState<boolean>();
   if (!all || !runtime) {
     return (
       <main className="loading">
@@ -55,6 +58,8 @@ export default function App() {
     );
   }
 
+  const canConfigure = (status.phase === "stopped" || status.phase === "failed")
+    && !storageBusy && !controller.actions.busy && !controller.presetBusy;
   const active = activeBackend(status);
   const data = visibleData(all, hidden, active ?? runtime.backend);
   function changeEngines(next: string[]) {
@@ -71,6 +76,17 @@ export default function App() {
 
   return (
     <main className="group-core">
+      {(setup ?? (canConfigure && needsSetup(all))) && <Setup
+        data={data}
+        initialBackend={setup ? runtime.backend : undefined}
+        onClose={() => setSetup(false)}
+        onSaved={async backend => {
+          await controller.reloadSetup(backend);
+          setDockerNames(null);
+          setSetup(false);
+          setTab("control");
+        }}
+      />}
       <header className="masthead">
         <div className="brand"><img src={mark} alt="" /><h1>Inference Host</h1></div>
         <TabBar tab={tab} disabled={storageBusy} onTabChange={setTab} />
@@ -80,7 +96,10 @@ export default function App() {
         <div className="page-header panel">
           {contours}
           <h2><Glyph name={tab} size={23} />{tabs[tab]}</h2>
-          {tab === "engines" ? <ManageEngines all={all} visible={data} active={active} disabled={storageBusy} onChange={changeEngines} /> : <div className="runtime-strip">
+          {tab === "engines" ? <div className="engine-tools">
+            {canConfigure && <button type="button" className="manage-engines" onClick={() => setSetup(true)}>Local setup</button>}
+            <ManageEngines all={all} visible={data} active={active} disabled={storageBusy} onChange={changeEngines} />
+          </div> : <div className="runtime-strip">
             <i className={`status-dot ${status.phase}`} />
             <span>{status.phase}</span>
             <strong>{status.backend}</strong>
@@ -91,6 +110,7 @@ export default function App() {
       {tab === "control" && (
         <ControlTab
           controller={controller}
+          onSetup={canConfigure ? () => setSetup(true) : undefined}
           data={data}
           runtime={runtime}
           storageBusy={storageBusy}

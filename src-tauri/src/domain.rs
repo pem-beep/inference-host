@@ -108,6 +108,8 @@ pub struct EnginePath {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BootstrapData {
+    pub model_dir_exists: bool,
+    pub locked_keys: Vec<String>,
     pub ninfer_docker: Option<crate::settings::NinferDocker>,
     pub engine_warnings: Vec<String>,
     pub engine_paths: BTreeMap<String, EnginePath>,

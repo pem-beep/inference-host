@@ -5,11 +5,40 @@ import example from "../examples/engines/example.json" with { type: "json" };
 import { engineIds, previewCapabilities } from "../src/engines.ts";
 import {
   defaultRuntime,
+  needsSetup,
+  enginePathKey,
   generationEffortsFor,
   resolveEffort,
   settingsForStatus,
   speculationSetting,
 } from "../src/runtimeSettings.ts";
+
+test("first-run setup is limited to unconfigured desktop sessions", () => {
+  const fresh = { ...panel(), enginePaths: {}, status: { phase: "stopped" }, presets: [] };
+  assert.equal(needsSetup(fresh), true);
+  for (const overrides of [
+    { enginePaths: undefined },
+    { enginePaths: { LLAMA_SERVER: { exists: false } } },
+    { presets: [{}] },
+    { status: { phase: "connected" } },
+    { lockedKeys: ["LLM_CONTROL_SETTINGS"] },
+    { ninferDocker: { image: "local/test" } },
+  ]) assert.equal(needsSetup({ ...fresh, ...overrides }), false);
+});
+
+test("mixed libraries prefer a server configured on this machine", () => {
+  const data = panel();
+  data.enginePaths = { EXAMPLE_SERVER: { exists: true } };
+  data.models["llama.cpp"].push({ file: "other.gguf", id: "other", backend: "llama.cpp" });
+  assert.equal(settingsForStatus(data, {}).runtime.backend, "Example");
+  data.enginePaths.LLAMA_SERVER = { exists: true };
+  assert.equal(settingsForStatus(data, {}).runtime.backend, "llama.cpp");
+  data.models["llama.cpp"].unshift({ file: "fast.gguf", id: "fast", backend: "llama.cpp", acceleration: "FastMTP" });
+  assert.equal(settingsForStatus(data, {}).runtime.model, "other.gguf");
+  assert.equal(enginePathKey("Strata", {}), "STRATA_DIR");
+  assert.equal(enginePathKey("Infernix", {}), "INFERNIX_SERVER");
+  assert.equal(enginePathKey(docker.id, docker.engine), undefined);
+});
 
 for (const { id, engine } of [example, docker]) {
   test(id + " preserves explicit defaults when another engine shares the extension", () => {

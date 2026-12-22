@@ -10,6 +10,7 @@ mod preset_store;
 mod runtime;
 mod timestamp;
 mod settings;
+mod setup;
 mod strata;
 
 
@@ -22,20 +23,21 @@ use settings::AppPaths;
 use tauri::{AppHandle, State};
 
 struct AppState {
-    paths: AppPaths,
+    paths: tokio::sync::RwLock<AppPaths>,
     presets: PresetStore,
     runtime: RuntimeSupervisor,
 }
 
 #[tauri::command]
 async fn bootstrap(app: AppHandle, state: State<'_, AppState>) -> Result<BootstrapData, String> {
-    let status = state.runtime.refresh(&state.paths, app).await?;
+    let paths = state.paths.read().await;
+    let status = state.runtime.refresh(&paths, app).await?;
     let mut warnings = engines::warnings().to_vec();
-    let mut models = model_catalog::discover(&state.paths.model_dir).unwrap_or_else(|error| {
+    let mut models = model_catalog::discover(&paths.model_dir).unwrap_or_else(|error| {
         warnings.push(error);
         engines::registry().keys().map(|id| (id.clone(), Vec::new())).collect()
     });
-    let prepared = strata::discover(&state.paths.strata_dir).unwrap_or_else(|error| {
+    let prepared = strata::discover(&paths.strata_dir).unwrap_or_else(|error| {
         warnings.push(error);
         Vec::new()
     });
@@ -58,16 +60,47 @@ async fn bootstrap(app: AppHandle, state: State<'_, AppState>) -> Result<Bootstr
         state.presets.save_all(&presets)?;
     }
     Ok(BootstrapData {
-        ninfer_docker: state.paths.ninfer.validate().ok().map(|_| state.paths.ninfer.clone()),
+        model_dir_exists: paths.model_dir.is_dir(),
+        locked_keys: setup::locked_keys(),
+        ninfer_docker: paths.ninfer.validate().ok().map(|_| paths.ninfer.clone()),
         engine_warnings: warnings,
-        engine_paths: engines::configured_paths(&state.paths),
+        engine_paths: engines::configured_paths(&paths),
         no_logs: state.runtime.no_logs().await,
         models,
         capabilities: engines::registry(),
         presets,
         status,
-        model_dir: state.paths.model_dir.display().to_string(),
+        model_dir: paths.model_dir.display().to_string(),
     })
+}
+
+#[tauri::command]
+async fn pick_setup_path(folder: bool) -> Result<Option<String>, String> {
+    setup::pick(folder).await
+}
+
+#[tauri::command]
+async fn save_setup(
+    changes: std::collections::BTreeMap<String, String>,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let _gate = docker_models::STORAGE_GATE.try_lock()
+        .map_err(|_| "Wait for startup or Docker storage operations to finish")?;
+    if !matches!(state.runtime.status().await.phase.as_str(), "stopped" | "failed") {
+        return Err("Stop the server before changing local paths.".into());
+    }
+    let mut paths = state.paths.write().await;
+    setup::save(changes)?;
+    // Keep the preset store, logging policy and client integrations bound to
+    // the original session. Only engine and model paths are editable here.
+    let updated = settings::load();
+    paths.model_dir = updated.model_dir;
+    paths.llama_server = updated.llama_server;
+    paths.fast_mtp_server = updated.fast_mtp_server;
+    paths.infernix_server = updated.infernix_server;
+    paths.strata_dir = updated.strata_dir;
+    paths.servers = updated.servers;
+    Ok(())
 }
 
 #[tauri::command]
@@ -86,7 +119,11 @@ fn delete_preset(
 
 #[tauri::command]
 async fn preview_launch(preset: Preset, state: State<'_, AppState>) -> Result<LaunchPlan, String> {
-    command_builder::launch(&state.paths, &preset, state.runtime.no_logs().await)
+    let paths = state.paths.read().await.clone();
+    let quiet = state.runtime.no_logs().await;
+    // Probing file metadata on a network drive must not stall the IPC runtime.
+    tokio::task::spawn_blocking(move || command_builder::launch(&paths, &preset, quiet))
+        .await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -117,7 +154,8 @@ async fn refresh_runtime(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<RuntimeStatus, String> {
-    state.runtime.refresh(&state.paths, app).await
+    let paths = state.paths.read().await;
+    state.runtime.refresh(&paths, app).await
 }
 
 #[tauri::command]
@@ -129,28 +167,30 @@ async fn start_runtime(
     let _storage = docker_models::STORAGE_GATE.try_lock().map_err(|_| {
         "Wait for the Docker model operation or runtime startup to finish".to_string()
     })?;
+    let paths = state.paths.read().await;
     if preset.runtime.backend == domain::NINFER {
-        docker_models::check_model(&state.paths.ninfer, &preset.runtime.model).await?;
+        docker_models::check_model(&paths.ninfer, &preset.runtime.model).await?;
     }
-    state.runtime.start(&state.paths, preset, app).await
+    state.runtime.start(&paths, preset, app).await
 }
 
 #[tauri::command]
 async fn docker_model_list(state: State<'_, AppState>) -> Result<docker_models::Inventory, String> {
-    docker_models::list(&state.paths.ninfer).await
+    docker_models::list(&state.paths.read().await.ninfer).await
 }
 
 #[tauri::command]
 async fn docker_model_pick(state: State<'_, AppState>) -> Result<Option<String>, String> {
-    docker_models::pick(&state.paths.model_dir).await
+    docker_models::pick(&state.paths.read().await.model_dir).await
 }
 
 async fn storage_idle(state: &AppState, app: AppHandle) -> Result<(), String> {
-    let status = state.runtime.refresh(&state.paths, app).await?;
+    let paths = state.paths.read().await;
+    let status = state.runtime.refresh(&paths, app).await?;
     if !matches!(status.phase.as_str(), "stopped" | "failed") {
         return Err("Stop inference in Control before changing Docker models".into());
     }
-    docker_models::ensure_idle(&state.paths.ninfer).await
+    docker_models::ensure_idle(&paths.ninfer).await
 }
 
 #[tauri::command]
@@ -163,7 +203,8 @@ async fn docker_model_add(
         .try_lock()
         .map_err(|_| "Another model operation or runtime startup is in progress".to_string())?;
     storage_idle(&state, app.clone()).await?;
-    docker_models::add(&state.paths.ninfer, &source, &state.paths.model_dir, app).await
+    let paths = state.paths.read().await;
+    docker_models::add(&paths.ninfer, &source, &paths.model_dir, app).await
 }
 
 #[tauri::command]
@@ -176,12 +217,13 @@ async fn docker_model_remove(
         .try_lock()
         .map_err(|_| "Another model operation or runtime startup is in progress".to_string())?;
     storage_idle(&state, app.clone()).await?;
-    docker_models::remove(&state.paths.ninfer, model, app).await
+    docker_models::remove(&state.paths.read().await.ninfer, model, app).await
 }
 
 #[tauri::command]
 async fn stop_runtime(app: AppHandle, state: State<'_, AppState>) -> Result<RuntimeStatus, String> {
-    state.runtime.stop(&state.paths, app).await
+    let paths = state.paths.read().await;
+    state.runtime.stop(&paths, app).await
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -191,12 +233,14 @@ pub fn run() {
     let presets = PresetStore::new(paths.data_dir.clone());
     tauri::Builder::default()
         .manage(AppState {
-            paths,
+            paths: tokio::sync::RwLock::new(paths),
             presets,
             runtime,
         })
         .invoke_handler(tauri::generate_handler![
             bootstrap,
+            pick_setup_path,
+            save_setup,
             docker_model_list,
             docker_model_pick,
             docker_model_add,

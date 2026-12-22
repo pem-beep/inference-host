@@ -8,11 +8,13 @@ import type { useRuntime } from "./useRuntime";
 
 export function ControlTab({
   controller,
+  onSetup,
   data,
   runtime,
   storageBusy,
   dockerNames,
 }: {
+  onSetup?: () => void;
   controller: ReturnType<typeof useRuntime>;
   data: BootstrapData;
   runtime: RuntimeSettings;
@@ -24,6 +26,7 @@ export function ControlTab({
   return (
     <div className="control-layout">
       <ControlPanel
+        onSetup={onSetup}
         ninferConfigured={!!data.ninferDocker}
         capabilities={data.capabilities}
         status={status}

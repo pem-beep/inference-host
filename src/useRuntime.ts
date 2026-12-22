@@ -2,6 +2,7 @@ import { activeBackend, initialHidden, visibleData } from "./ManageEngines";
 import { servedModels } from "./clientConfigs";
 import { useEffect, useRef, useState } from "react";
 import {
+  loadBootstrap,
   deletePreset,
   previewLaunch,
   refreshRuntime,
@@ -11,6 +12,7 @@ import {
 } from "./api";
 import { listenToRuntime, loadPanel } from "./bootstrap";
 import {
+  defaultRuntime,
   generationDefaults,
   normalizeRuntime,
   generationEffortsFor,
@@ -233,6 +235,17 @@ export function useRuntime() {
       return next.message;
     });
 
+  async function reloadSetup(backend: Backend) {
+    const next = await loadBootstrap();
+    setData(next);
+    setOutput("");
+    const files = next.models[backend];
+    if (backend !== runtime?.backend || !files.some(file => file.file === runtime.model)) {
+      setRuntime(defaultRuntime(next, backend));
+      setPresetName("");
+    }
+  }
+
   const actions = {
     noLogs: data?.noLogs ?? false,
     busy: pendingActions > 0,
@@ -249,6 +262,7 @@ export function useRuntime() {
 
   return {
     data,
+    reloadSetup,
     hidden,
     setHidden,
     setData,

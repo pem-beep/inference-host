@@ -31,6 +31,7 @@ function cacheSummary(settings: RuntimeSettings) {
 }
 
 export function ControlPanel({
+  onSetup,
   ninferConfigured,
   capabilities,
   status,
@@ -43,6 +44,7 @@ export function ControlPanel({
   output,
   logs,
 }: {
+  onSetup?: () => void;
   ninferConfigured: boolean;
   capabilities: BootstrapData["capabilities"];
   status: RuntimeStatus;
@@ -125,6 +127,9 @@ export function ControlPanel({
       <output className="action-output" hidden={!output}>{output}</output>
 
       <div className="runtime-footer">
+      {onSetup && <button type="button" className="setup-link" onClick={onSetup}>
+        <Glyph name="sliders" size={15} /> Local setup
+      </button>}
       <details className="runtime-diagnostics" onToggle={e => setExpanded(e.currentTarget.open)}>
         <summary><Glyph name="terminal" size={16} /> Runtime diagnostics <Glyph name="arrow" size={13} /></summary>
         {expanded && <Performance status={status} capabilities={capabilities} />}

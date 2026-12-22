@@ -28,9 +28,6 @@ static ACTIVE: LazyLock<Registry> = LazyLock::new(|| {
     if let Some(dir) = std::env::var_os("LLM_ENGINE_DIR") {
         registry.load_dir(Path::new(&dir));
     }
-    for (id, engine) in &mut registry.engines {
-        engine.check_setup(id);
-    }
     registry
 });
 

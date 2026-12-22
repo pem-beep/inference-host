@@ -1,3 +1,4 @@
+import { enginePathKey } from "./runtimeSettings";
 import { engineReference } from "./engineAudit";
 import { Glyph } from "./Glyph";
 import { useState } from "react";
@@ -142,7 +143,7 @@ function EngineBrowser({ data, status, current, onSelect, busy, storage }: Engin
           disabled={busy} onClick={() => { setChoice(name); setShowStorage(false); }}>
           <Glyph name={docker ? "models" : name === "Strata" ? "sliders" : "terminal"} size={19} />
           <span><strong>{name}</strong>
-            <small>{docker ? "Docker" : "Native"}{cap.setupError && " · Check setup"}</small>
+            <small>{docker ? "Docker" : "Native"}</small>
           </span>
           {name === running && <span className="running-label">Running</span>}
           <b title={count + " matching files"}>{count}</b>
@@ -174,7 +175,6 @@ function EngineDetail({ id, data, status, current, onSelect }: EngineProps & { i
         Configure in Runtime <Glyph name="arrow" size={15} />
       </button>
     </header>
-    {engine.setupError && <p role="status">{engine.setupError}</p>}
     {id === "NInfer" && data.ninferDocker && <p>Windows files need a matching copy in the <code>{data.ninferDocker.volume}</code> Docker volume.</p>}
     <fieldset>
       <legend><Glyph name="models" />Matching files</legend>
@@ -217,7 +217,7 @@ export function engineCapabilities(id: string, engine: BackendCapability, model?
     : id === "llama.cpp" && model?.draftPresent === false ? "DFlash2 · draft file missing"
     : id === "llama.cpp" && model?.acceleration === "DFlash2" ? "DFlash2 · draft file found"
     : null;
-  const variable = fast ? "FAST_MTP_SERVER" : cli?.env || (id === "Strata" ? "STRATA_DIR" : "INFERNIX_SERVER");
+  const variable = enginePathKey(id, engine, model) ?? "";
   const image = cli?.docker?.image;
   const speculation = fast ? "FastMTP" : id === "llama.cpp" && model?.acceleration === "DFlash2"
     ? "DFlash2" : methods.length ? methods.join(" · ") : id === "Basalt" ? "Engine default"
@@ -258,10 +258,10 @@ function Capabilities({ id, engine, model, paths, ninfer }: {
       <p>{reference.note}</p>
       <p>Reviewed 22 Dec 2026. Your installed version and selected model may differ.</p>
     </details>}
-    {missing && !engine.setupError && <p role="status">
+    {missing && <p role="status">
       {location ? "Configured path missing" : "Path not configured"} · <code>{variable}</code>
     </p>}
-    <details key={id} open={!!engine.setupError || missing || (id === "NInfer" && !ninfer)}>
+    <details key={id} open={missing || (id === "NInfer" && !ninfer)}>
       <summary>Setup and launch options</summary>
       {id === "NInfer" ? <>
         {ninfer ? <>
@@ -275,7 +275,7 @@ function Capabilities({ id, engine, model, paths, ninfer }: {
       </> : <>
         <p>{id === "Strata" ? "Strata directory" : "Executable"} · <code>{variable}</code></p>
         <code className="launch-value">{location?.path || (paths ? "No usable path configured" : "Path unavailable in preview")}</code>
-        <p>Set <code>{variable.toLowerCase()}</code> in <code>settings.local.toml</code> and reopen the panel. The environment variable takes precedence.</p>
+        <p>Use <strong>Local setup</strong> while the server is stopped, or set <code>{variable.toLowerCase()}</code> in <code>settings.local.toml</code> and restart. Environment variables take precedence.</p>
       </>}
       {cli && <><p>Argument template</p><code className="launch-value">{cli.args.join(" ")}</code></>}
     </details>

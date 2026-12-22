@@ -13,7 +13,6 @@ export interface ModelInfo {
 
 export interface BackendCapability {
   summary: string;
-  setupError?: string;
   cli?: { metrics?: "basalt" | "llama.cpp" | null; extension: string; env: string; args: string[]; docker?: { image: string; gpu?: boolean } | null } | null;
   defaultContext?: number | null;
   defaultConcurrency?: number | null;
@@ -73,6 +72,8 @@ export interface RuntimeStatus {
 }
 
 export interface BootstrapData {
+  lockedKeys?: string[];
+  modelDirExists?: boolean;
   engineWarnings: string[];
   enginePaths?: Record<string, { path: string; exists: boolean }>;
   ninferDocker?: { image: string; volume: string; helperImage: string } | null;

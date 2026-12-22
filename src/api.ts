@@ -76,6 +76,16 @@ export async function loadBootstrap(): Promise<BootstrapData> {
     : previewData;
 }
 
+export async function pickSetupPath(folder: boolean): Promise<string | null> {
+  if (!window.__TAURI_INTERNALS__) throw new Error("Open the desktop app to browse local files.");
+  return invoke("pick_setup_path", { folder });
+}
+
+export async function saveSetup(changes: Record<string, string>): Promise<void> {
+  if (!window.__TAURI_INTERNALS__) throw new Error("Open the desktop app to save paths.");
+  await invoke("save_setup", { changes });
+}
+
 export async function savePreset(preset: Preset): Promise<Preset[]> {
   if (!window.__TAURI_INTERNALS__) {
     previewData.presets = [

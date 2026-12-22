@@ -64,7 +64,7 @@ pub fn build(paths: &AppPaths, preset: &Preset) -> Result<LaunchPlan, String> {
         }
         LLAMA_CPP => llama_plan(paths, preset),
         INFERNIX => infernix_plan(paths, preset),
-        id => crate::engines::server_plan(id, &model, preset),
+        id => crate::engines::server_plan(paths, id, &model, preset),
     }
 }
 
@@ -347,12 +347,13 @@ mod tests {
     fn paths_with_model(dir: &std::path::Path) -> AppPaths {
         std::fs::write(dir.join("qwen3_8_27b.ninfer"), b"").expect("create dummy model file");
         AppPaths {
+            servers: Default::default(),
             ninfer: test_docker(),
             model_dir: dir.to_path_buf(),
             data_dir: dir.to_path_buf(),
-            llama_server: dir.join("llama-server"),
-            fast_mtp_server: dir.join("fast-mtp"),
-            infernix_server: dir.join("infernix-serve"),
+            llama_server: dir.join("llama-server.exe"),
+            fast_mtp_server: dir.join("fast-mtp.exe"),
+            infernix_server: dir.join("infernix-serve.exe"),
             strata_dir: dir.join("strata"),
             pi_models: dir.join("models.json"),
             hermes_config: dir.join("config.yaml"),

@@ -76,7 +76,6 @@ export function EnginePanel({
         <span>{capability.summary.replaceAll(" / ", "  ·  ")}</span>
         <span>Applies on start</span>
       </div>
-      {capability.setupError && <p role="status">{capability.setupError}. Restart the panel after setting it.</p>}
       <Field
         label={
           runtime.backend === "Strata"
@@ -89,9 +88,8 @@ export function EnginePanel({
           value={runtime.model}
           onChange={(event) => selectModel(event.target.value)}
         >
-          {cli && !models.length && (
-            <option value="">No .{cli.extension} models found</option>
-          )}
+          {runtime.model && !selected && <option value={runtime.model}>Missing · {runtime.model}</option>}
+          {!runtime.model && <option value="">{models.length ? "Choose a model" : "No matching files"}</option>}
           {models.map((model) => (
             <option value={model.file} key={model.file}>
               {model.label}

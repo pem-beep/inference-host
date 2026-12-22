@@ -47,6 +47,14 @@ test("production workspace exposes hosting and storage controls", async () => {
     assert.equal(draftSummary(null, null), "Unavailable");
     assert.match(draftSummary(10, 0), /^0.0%/);
     const { EnginePanel } = await server.ssrLoadModule("/src/panels/EnginePanel.tsx");
+    const { Setup } = await server.ssrLoadModule("/src/Setup.tsx");
+    const setup = (initialBackend, lockedKeys = []) => renderToStaticMarkup(createElement(Setup, {
+      data: { ...data, lockedKeys }, initialBackend,
+    }));
+    assert.match(setup("llama.cpp"), /Model folder.*Server executable.*FastMTP executable/s);
+    assert.match(setup("Basalt", ["BASALT_SERVER"]), /Set by .*BASALT_SERVER.*readOnly/s);
+    assert.doesNotMatch(setup("Strata"), /Server executable|Model folder/);
+    assert.match(setup("NInfer"), /ninfer_helper_image/);
     const { defaultRuntime } = await server.ssrLoadModule("/src/runtimeSettings.ts");
     const pack = { file: "pack.basalt", id: "pack", backend: "Basalt", acceleration: "DFlash2 + MTP" };
     const local = { ...data, models: { ...data.models, Basalt: [pack] } };

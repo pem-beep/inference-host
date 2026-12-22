@@ -1,6 +1,7 @@
 use crate::domain::{BASALT, INFERNIX, LaunchPlan, NINFER, Preset, STRATA};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
+use crate::settings::AppPaths;
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -17,8 +18,6 @@ pub struct Engine {
     pub spec_options: Vec<String>,
     pub default_spec: String,
     pub cli: Option<Cli>,
-    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
-    setup_error: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -27,7 +26,7 @@ pub struct Cli {
     pub extension: String,
     pub metrics: Option<Metrics>,
     #[serde(default)]
-    env: String,
+    pub(crate) env: String,
     pub docker: Option<docker::Docker>,
     working_dir: Option<WorkingDir>,
     args: Vec<Argument>,
@@ -49,17 +48,6 @@ enum WorkingDir {
 }
 
 impl Engine {
-    fn check_setup(&mut self, id: &str) {
-        // llama.cpp can select a different binary per model.
-        if id != crate::domain::LLAMA_CPP {
-            self.setup_error = self
-                .cli
-                .as_ref()
-                .filter(|cli| cli.docker.is_none())
-                .and_then(|cli| cli.executable(id).err());
-        }
-    }
-
     fn validate(&self, id: &str) -> Result<(), String> {
         if !id.starts_with(|c: char| c.is_ascii_alphabetic())
             || !id
@@ -159,17 +147,17 @@ pub fn configured_paths(paths: &crate::settings::AppPaths) -> std::collections::
         if !path.as_os_str().is_empty() {
             result.insert(key.to_owned(), EnginePath {
                 path: path.display().to_string(),
-                exists: if key == "STRATA_DIR" { path.is_dir() } else { path.is_file() },
+                exists: if key == "STRATA_DIR" { path.is_dir() } else { valid_executable(path) },
             });
         }
     }
-    for (id, engine) in registry() {
+    for engine in registry().values() {
         let Some(cli) = &engine.cli else { continue };
         if cli.docker.is_none() && !result.contains_key(&cli.env) {
-            if let Ok(path) = cli.executable(id) {
+            if let Some(path) = paths.server_path(&cli.env) {
                 result.insert(cli.env.clone(), EnginePath {
                     path: path.display().to_string(),
-                    exists: path.is_file(),
+                    exists: valid_executable(&path),
                 });
             }
         }
@@ -184,25 +172,24 @@ pub fn cli(id: &str) -> Result<&'static Cli, String> {
         .ok_or_else(|| format!("No CLI command defined for {id}"))
 }
 
-pub fn server_plan(id: &str, model: &Path, preset: &Preset) -> Result<LaunchPlan, String> {
+pub fn server_plan(paths: &AppPaths, id: &str, model: &Path, preset: &Preset) -> Result<LaunchPlan, String> {
     let definition = cli(id)?;
     match &definition.docker {
         Some(docker) => docker.plan(definition, model, preset),
-        None => definition.plan(model, preset, &definition.executable(id)?),
+        None => definition.plan(model, preset, &definition.executable(paths, id)?),
     }
 }
 
+pub(crate) fn valid_executable(path: &Path) -> bool {
+    path.is_absolute() && path.is_file()
+        && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe"))
+}
+
 impl Cli {
-    fn executable(&self, id: &str) -> Result<std::path::PathBuf, String> {
-        crate::settings::server_path(&self.env)
-            .filter(|path| {
-                path.is_absolute()
-                    && path.is_file()
-                    && path
-                        .extension()
-                        .is_some_and(|e| e.eq_ignore_ascii_case("exe"))
-            })
-            .ok_or_else(|| format!("Set {} to the full path of the {id} .exe", self.env))
+    fn executable(&self, paths: &AppPaths, id: &str) -> Result<std::path::PathBuf, String> {
+        paths.server_path(&self.env)
+            .filter(|path| valid_executable(path))
+            .ok_or_else(|| format!("Choose an existing {id} executable in Local setup ({}).", self.env))
     }
 
     pub fn plan(&self, model: &Path, preset: &Preset, exe: &Path) -> Result<LaunchPlan, String> {

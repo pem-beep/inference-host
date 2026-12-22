@@ -26,6 +26,7 @@ impl NinferDocker {
 
 #[derive(Clone)]
 pub struct AppPaths {
+    pub servers: std::collections::BTreeMap<String, PathBuf>,
     pub ninfer: NinferDocker,
     pub model_dir: PathBuf,
     pub data_dir: PathBuf,
@@ -92,11 +93,12 @@ fn read_settings() -> FileSettings {
     file
 }
 
-pub fn server_path(variable: &str) -> Option<PathBuf> {
-    static SETTINGS: std::sync::LazyLock<FileSettings> = std::sync::LazyLock::new(read_settings);
-    env::var_os(variable)
-        .map(PathBuf::from)
-        .or_else(|| SETTINGS.servers.get(variable).cloned())
+impl AppPaths {
+    pub fn server_path(&self, variable: &str) -> Option<PathBuf> {
+        env::var_os(variable)
+            .map(PathBuf::from)
+            .or_else(|| self.servers.get(variable).cloned())
+    }
 }
 
 pub fn load() -> AppPaths {
@@ -112,6 +114,7 @@ pub fn load() -> AppPaths {
         Some(home.join("data/llm-control-panel")),
     );
     AppPaths {
+        servers: file.servers,
         ninfer: file.ninfer,
         model_dir,
         data_dir: data_dir.clone(),
@@ -134,7 +137,7 @@ fn settings_candidates(name: &str, cwd: &Path, exe_dir: Option<&Path>) -> Vec<Pa
     candidates
 }
 
-fn find_settings_file(name: &str) -> Option<PathBuf> {
+pub(crate) fn find_settings_file(name: &str) -> Option<PathBuf> {
     let cwd = env::current_dir().ok()?;
     let exe_dir = env::current_exe()
         .ok()
@@ -144,16 +147,28 @@ fn find_settings_file(name: &str) -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
+// Quoted paths can contain #. Preserve the comment suffix for local setup edits.
+pub(crate) fn assignment(line: &str) -> Option<(&str, &str, &str)> {
+    let (key, raw) = line.trim_start_matches('\u{feff}').split_once('=')?;
+    if key.trim_start().starts_with('#') {
+        return None;
+    }
+    let value = raw.trim_start();
+    let (value, suffix) = if let Some(quote @ ('"' | '\'')) = value.chars().next() {
+        value[1..].split_once(quote)?
+    } else if let Some((head, _)) = value.split_once(" #") {
+        (head, &value[head.len()..])
+    } else {
+        (value.trim_end(), "")
+    };
+    Some((key.trim(), value, suffix))
+}
+
 fn parse(text: &str, out: &mut FileSettings, base: &Path) {
     for line in text.lines() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let Some((key, value)) = line.split_once('=') else {
+        let Some((key, value, _)) = assignment(line) else {
             continue;
         };
-        let value = value.trim().trim_matches(|c| c == '"' || c == '\'');
         if value.is_empty() {
             continue;
         }
@@ -163,7 +178,6 @@ fn parse(text: &str, out: &mut FileSettings, base: &Path) {
         } else {
             base.join(path)
         };
-        let key = key.trim();
         if key.ends_with("_server") {
             out.servers.insert(key.to_ascii_uppercase(), path.clone());
         }
@@ -267,6 +281,14 @@ ninfer_helper_image = "tools:python""#, &mut file, Path::new("/opt"));
             file.servers["EXAMPLE_SERVER"],
             PathBuf::from("panel/bin/server.exe")
         );
+    }
+
+    #[test]
+    fn inline_comments_do_not_become_paths() {
+        let mut file = FileSettings::default();
+        parse("\u{feff}model_dir = \"my#models\" # local\n# ignored_server = foo\n", &mut file, Path::new("base"));
+        assert_eq!(file.model_dir, Some(PathBuf::from("base/my#models")));
+        assert!(file.servers.is_empty());
     }
 
     #[test]

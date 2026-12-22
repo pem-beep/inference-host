@@ -56,6 +56,32 @@ export const generationDefaults: GenerationSettings = {
 export const formatTokens = (value: number) =>
   value >= 1024 ? `${Math.round(value / 1024)}K` : String(value);
 
+export function enginePathKey(id: string, capability: BackendCapability, model?: ModelInfo) {
+  if (id === "Strata") return "STRATA_DIR";
+  if (id === "Infernix") return "INFERNIX_SERVER";
+  if (id === "llama.cpp" && model?.acceleration === "FastMTP") return "FAST_MTP_SERVER";
+  return capability.cli?.docker ? undefined : capability.cli?.env;
+}
+
+function configuredModel(data: BootstrapData, id: string) {
+  const cap = data.capabilities[id];
+  return data.models[id].find(model => {
+    if (id === "NInfer") return !!data.ninferDocker;
+    if (cap.cli?.docker) return true;
+    const key = enginePathKey(id, cap, model);
+    return key && data.enginePaths?.[key]?.exists;
+  });
+}
+
+export function needsSetup(data: BootstrapData) {
+  // The browser preview has no desktop paths. Never interrupt a running server,
+  // an existing installation, or a configured single-file Docker engine.
+  return data.status.phase === "stopped" && !!data.enginePaths
+    && !data.presets.length && !data.ninferDocker && !data.lockedKeys?.includes("LLM_CONTROL_SETTINGS")
+    && !Object.keys(data.enginePaths).length
+    && !Object.keys(data.capabilities).some(id => configuredModel(data, id));
+}
+
 export function settingsForStatus(
   data: BootstrapData,
   status: RuntimeStatus,
@@ -95,6 +121,14 @@ export function settingsForStatus(
       }
     }
   }
+  // In a mixed library prefer a configured server over the first extension match.
+  if (data.enginePaths) {
+    for (const id of new Set(["llama.cpp", ...Object.keys(data.capabilities)])) {
+      if (!data.capabilities[id]) continue;
+      const model = configuredModel(data, id);
+      if (model) return { runtime: defaultRuntime(data, id, model) };
+    }
+  }
   const backend: Backend = data.models["llama.cpp"]?.length
     ? "llama.cpp"
     : data.models.NInfer?.length ? "NInfer"
@@ -105,7 +139,7 @@ export function settingsForStatus(
 export function defaultRuntime(
   data: BootstrapData,
   backend: Backend,
-  model = data.models[backend][0],
+  model = (data.enginePaths && configuredModel(data, backend)) || data.models[backend][0],
 ): RuntimeSettings {
   if (model?.runtimeDefaults) return { ...model.runtimeDefaults };
   return {
