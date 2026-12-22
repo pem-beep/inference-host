@@ -1,11 +1,13 @@
 export type Backend = string;
 
 export interface ModelInfo {
+  sizeBytes?: number | null;
   file: string;
   id: string;
   label: string;
   backend: Backend;
   acceleration: string | null;
+  draftPresent?: boolean;
   runtimeDefaults?: RuntimeSettings;
 }
 
@@ -72,6 +74,8 @@ export interface RuntimeStatus {
 
 export interface BootstrapData {
   engineWarnings: string[];
+  enginePaths?: Record<string, { path: string; exists: boolean }>;
+  ninferDocker?: { image: string; volume: string; helperImage: string } | null;
   noLogs: boolean;
   models: Record<Backend, ModelInfo[]>;
   capabilities: Record<Backend, BackendCapability>;
@@ -87,7 +91,7 @@ export interface LaunchPlan {
   workingDir?: string | null;
 }
 
-/** Live GPU telemetry (nvidia-smi, GPU 0). Null fields when unavailable. */
+/** Live GPU telemetry (NVML, GPU 0). Null fields when unavailable. */
 export interface GpuStats {
   name: string;
   utilization: number | null;

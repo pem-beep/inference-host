@@ -60,11 +60,11 @@ export function PresetsPanel({ data, backends, presets, presetName, onPresetName
   );
   return (
     <Panel number="03" title="Saved presets">
-      <div className="preset-folders" aria-label="Configuration folders">
+      <nav className="preset-folders" aria-label="Configuration folders">
         {backends.map((backend) => <button type="button" key={backend} className={`preset-folder ${folder === backend ? "active" : ""}`} aria-pressed={folder === backend} onClick={() => setFolder(backend)}>{backend}<small>{presets.filter((preset) => preset.runtime.backend === backend).length}</small></button>)}
-      </div>
+      </nav>
       <div className="preset-library">
-        <div className="preset-list" aria-label={`${folder} configurations`}>
+        <section className="preset-list" aria-label={`${folder} configurations`}>
           {visible.length === 0 && <p className="empty">No {folder} presets saved yet.</p>}
           {visible.map((preset) => <article className="preset" key={preset.name}>
             <button type="button" className="preset-main" onClick={() => setSelected(preset)}>
@@ -72,7 +72,7 @@ export function PresetsPanel({ data, backends, presets, presetName, onPresetName
               <span className="preset-copy"><strong>{preset.name}</strong><small>{formatTokens(preset.runtime.context)} context / {preset.runtime.kvType.toUpperCase()} / {formatTokens(preset.generation.maxTokens)} output{preset.runtime.spec && preset.runtime.spec !== "none" ? ` / ${preset.runtime.spec.toUpperCase()}` : ""}</small></span><Glyph name="arrow" size={15} /></button>
             <button type="button" className="preset-delete" disabled={busy} onClick={() => { if (window.confirm(`Delete ${preset.runtime.backend} configuration “${preset.name}”?`)) onRemove(preset.runtime.backend, preset.name); }} aria-label={`Delete ${preset.name}`}><Glyph name="trash" size={15} /></button>
           </article>)}
-        </div>
+        </section>
         <form className="preset-save" onSubmit={(event) => {
           event.preventDefault();
           if (busy || !name) return;

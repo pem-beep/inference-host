@@ -11,11 +11,14 @@ pub const STRATA: &str = "Strata";
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelInfo {
+    pub size_bytes: Option<u64>,
     pub file: String,
     pub id: String,
     pub label: String,
     pub backend: String,
     pub acceleration: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub draft_present: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub runtime_defaults: Option<RuntimeSettings>,
 }
@@ -97,8 +100,17 @@ impl Default for RuntimeStatus {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct EnginePath {
+    pub path: String,
+    pub exists: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BootstrapData {
+    pub ninfer_docker: Option<crate::settings::NinferDocker>,
     pub engine_warnings: Vec<String>,
+    pub engine_paths: BTreeMap<String, EnginePath>,
     pub no_logs: bool,
     pub models: BTreeMap<String, Vec<ModelInfo>>,
     pub capabilities: &'static BTreeMap<String, crate::engines::Engine>,

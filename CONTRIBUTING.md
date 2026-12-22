@@ -10,6 +10,10 @@ Use a short-lived branch for each coherent change, for example `feat/docker-laun
 - Before staging, run `npm.cmd run check:source`. It compares tracked and nonignored untracked paths with [the source manifest](scripts/source-files.json) and checks for common credential and machine path patterns. Review unexpected files individually. Keep private files ignored. Add only intended public files to the manifest.
 - After committing, `npm.cmd run export:source` builds a history-free ZIP and checksum from HEAD under `public-export/`. Inspect the extracted files, perform a separate secret scan, review licenses and test the extracted archive before distributing it.
 
+## Documentation
+
+Keep the [quickstart](README.md#quickstart) short. Put page walkthroughs in the [illustrated guide](docs/README.md) and version-specific evidence in the [compatibility notes](docs/COMPATIBILITY.md). Use repository-relative paths in examples and sample data in setup screenshots. Keep machine-specific notes and unreviewed captures in the ignored `docs/local/` directory. Review hardware details before sharing a live capture. Keep private model names, prompts and personal paths out of public images.
+
 ## Commits
 
 Use an imperative Conventional Commit subject such as `feat(engines): accept local Docker definitions`. Choose `feat`, `fix`, `perf`, `style`, `revert`, `refactor`, `test`, `docs`, `build`, `ci` or `chore`. Describe the reason, compatibility implications and migration in the body when useful. Include a `BREAKING CHANGE` footer for incompatible behavior.

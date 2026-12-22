@@ -3,7 +3,7 @@
   "engines": {
     "NInfer": {
       "defaultConcurrency": 2,
-      "summary": "Docker / .ninfer / DFlash2",
+      "summary": "Docker / .ninfer",
       "kvTypes": ["int8", "bf16"], "defaultKvType": "int8",
       "specOptions": ["none", "mtp", "dflash", "dflash2"], "defaultSpec": "dflash2"
     },
@@ -13,7 +13,7 @@
       "specOptions": ["none", "mtp", "dflash", "dflash2"], "defaultSpec": "none"
     },
     "llama.cpp": {
-      "summary": "Native / GGUF / FastMTP",
+      "summary": "Native / GGUF",
       "kvTypes": ["f16", "q8_0", "q5_1", "q5_0", "q4_1", "q4_0", "iq4_nl", "bf16", "f32"], "defaultKvType": "f16",
       "specOptions": ["none"], "defaultSpec": "none",
       "cli": {
@@ -32,7 +32,7 @@
     "Strata": {
       "defaultContext": 32768,
       "generationEfforts": ["none", "low", "medium", "high"],
-      "summary": "Native / RAM + GPU / MTP",
+      "summary": "Native / RAM + GPU",
       "kvTypes": ["int8", "fp16", "q4_0", "k8v4"], "defaultKvType": "int8",
       "specOptions": ["mtp4"], "defaultSpec": "mtp4"
     },

@@ -1,3 +1,4 @@
+use crate::settings::NinferDocker;
 use serde::{Deserialize, Serialize};
 use std::{path::Path, process::Stdio, time::Duration};
 use tauri::{AppHandle, Emitter};
@@ -9,11 +10,6 @@ use tokio::{
 };
 
 const SCRIPT: &str = include_str!("docker_models.py");
-const VOLUME: &str = "ninfer-models";
-// Small utility image already used by the documented conversion workflow.
-// --pull=never ensures the manager never downloads or updates images implicitly.
-const IMAGE: &str = "python:3.11-slim";
-const HELPER: &str = "llm-control-model-storage";
 // Shared with runtime startup so a copy/delete cannot race a panel launch.
 pub static STORAGE_GATE: Mutex<()> = Mutex::const_new(());
 
@@ -53,17 +49,23 @@ async fn docker(args: &[&str]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
 }
 
-pub async fn require_volume() -> Result<(), String> {
-    docker(&["volume", "inspect", VOLUME]).await
-        .map_err(|e| format!("Cannot access existing ninfer-models volume. Check Docker's context and disk location. {e}"))?;
+fn mount(config: &NinferDocker, readonly: bool) -> String {
+    let mode = if readonly { ",readonly" } else { "" };
+    format!("type=volume,source={},target=/models{mode}", config.volume)
+}
+
+async fn require_volume(config: &NinferDocker) -> Result<(), String> {
+    config.validate()?;
+    docker(&["volume", "inspect", &config.volume]).await
+        .map_err(|e| format!("Cannot access existing volume {}. Check Docker's context and disk location. {e}", config.volume))?;
     Ok(())
 }
 
-pub async fn consumers() -> Result<Vec<String>, String> {
+async fn consumers(config: &NinferDocker) -> Result<Vec<String>, String> {
     let text = docker(&[
         "ps",
         "--filter",
-        "volume=ninfer-models",
+        &format!("volume={}", config.volume),
         "--format",
         "{{.Names}} ({{.Status}})",
     ])
@@ -75,9 +77,9 @@ pub async fn consumers() -> Result<Vec<String>, String> {
         .collect())
 }
 
-pub async fn ensure_idle() -> Result<(), String> {
-    require_volume().await?;
-    let running = consumers().await?;
+pub async fn ensure_idle(config: &NinferDocker) -> Result<(), String> {
+    require_volume(config).await?;
+    let running = consumers(config).await?;
     if !running.is_empty() {
         return Err(format!(
             "Stop model-volume consumers first: {}",
@@ -87,9 +89,9 @@ pub async fn ensure_idle() -> Result<(), String> {
     Ok(())
 }
 
-pub async fn list() -> Result<Inventory, String> {
-    require_volume().await?;
-    let consumers = consumers().await?;
+pub async fn list(config: &NinferDocker) -> Result<Inventory, String> {
+    require_volume(config).await?;
+    let consumers = consumers(config).await?;
     let text = docker(&[
         "run",
         "--rm",
@@ -97,10 +99,10 @@ pub async fn list() -> Result<Inventory, String> {
         "--network",
         "none",
         "--mount",
-        "type=volume,source=ninfer-models,target=/models,readonly",
+        &mount(config, true),
         "--entrypoint",
         "python3",
-        IMAGE,
+        &config.helper_image,
         "-c",
         SCRIPT,
         "list",
@@ -111,17 +113,13 @@ pub async fn list() -> Result<Inventory, String> {
     Ok(Inventory { models, consumers })
 }
 
-pub async fn check_model(name: &str) -> Result<(), String> {
+pub async fn check_model(config: &NinferDocker, name: &str) -> Result<(), String> {
     validate_name(name)?;
-    require_volume().await?;
+    require_volume(config).await?;
     let helpers = docker(&[
-        "ps",
-        "--filter",
-        "name=^/llm-control-model-storage$",
-        "--format",
-        "{{.Names}}",
-    ])
-    .await?;
+        "ps", "--filter", &format!("volume={}", config.volume),
+        "--filter", "label=inference-host.storage", "--format", "{{.ID}}",
+    ]).await?;
     if !helpers.is_empty() {
         return Err("Wait for the Docker model operation to finish".into());
     }
@@ -132,10 +130,10 @@ pub async fn check_model(name: &str) -> Result<(), String> {
         "--network",
         "none",
         "--mount",
-        "type=volume,source=ninfer-models,target=/models,readonly",
+        &mount(config, true),
         "--entrypoint",
         "python3",
-        IMAGE,
+        &config.helper_image,
         "-c",
         SCRIPT,
         "check",
@@ -202,24 +200,24 @@ async fn mutate(args: Vec<String>, app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-fn mutation_args() -> Vec<String> {
-    [
-        "run",
-        "--rm",
-        "--pull=never",
-        "--name",
-        HELPER,
-        "--network",
-        "none",
-        "--mount",
-        "type=volume,source=ninfer-models,target=/models",
-    ]
-    .into_iter()
-    .map(str::to_string)
-    .collect()
+fn mutation_args(config: &NinferDocker) -> Result<Vec<String>, String> {
+    config.validate()?;
+    Ok(vec![
+        "run".into(),
+        "--rm".into(),
+        "--pull=never".into(),
+        "--name".into(),
+        format!("inference-host-storage-{}", config.volume),
+        "--label".into(),
+        "inference-host.storage".into(),
+        "--network".into(),
+        "none".into(),
+        "--mount".into(),
+        mount(config, false),
+    ])
 }
 
-pub async fn add(source: &str, model_dir: &Path, app: AppHandle) -> Result<(), String> {
+pub async fn add(config: &NinferDocker, source: &str, model_dir: &Path, app: AppHandle) -> Result<(), String> {
     let source = Path::new(source);
     if !source.is_absolute() || !source.is_file() {
         return Err("Choose an existing local .ninfer file".into());
@@ -232,7 +230,7 @@ pub async fn add(source: &str, model_dir: &Path, app: AppHandle) -> Result<(), S
     if !model_dir.is_dir() {
         return Err("The configured Windows model folder does not exist".into());
     }
-    let mut args = mutation_args();
+    let mut args = mutation_args(config)?;
     args.extend([
         "--mount".into(),
         format!(
@@ -246,7 +244,7 @@ pub async fn add(source: &str, model_dir: &Path, app: AppHandle) -> Result<(), S
         ),
         "--entrypoint".into(),
         "python3".into(),
-        IMAGE.into(),
+        config.helper_image.clone(),
         "-u".into(),
         "-c".into(),
         SCRIPT.into(),
@@ -256,13 +254,13 @@ pub async fn add(source: &str, model_dir: &Path, app: AppHandle) -> Result<(), S
     mutate(args, app).await
 }
 
-pub async fn remove(model: DockerModel, app: AppHandle) -> Result<(), String> {
+pub async fn remove(config: &NinferDocker, model: DockerModel, app: AppHandle) -> Result<(), String> {
     validate_name(&model.name)?;
-    let mut args = mutation_args();
+    let mut args = mutation_args(config)?;
     args.extend([
         "--entrypoint".into(),
         "python3".into(),
-        IMAGE.into(),
+        config.helper_image.clone(),
         "-u".into(),
         "-c".into(),
         SCRIPT.into(),
@@ -299,6 +297,18 @@ try { if ($dialog.ShowDialog() -eq 'OK') { [Console]::Write($dialog.FileName) } 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn storage_uses_only_the_configured_volume() {
+        let config = NinferDocker {
+            image: "server:v2".into(),
+            volume: "weights_2".into(),
+            helper_image: "tools:python".into(),
+        };
+        assert_eq!(mount(&config, true), "type=volume,source=weights_2,target=/models,readonly");
+        assert_eq!(mutation_args(&config).unwrap().last().unwrap(), "type=volume,source=weights_2,target=/models");
+        assert!(mutation_args(&Default::default()).is_err());
+    }
+
     #[test]
     fn rejects_traversal_and_non_models() {
         for name in [

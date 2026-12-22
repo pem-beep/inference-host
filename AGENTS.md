@@ -7,10 +7,12 @@ This Windows app starts and supervises one local inference server. Clients talk 
 1. Identify the exact local artifact, quantization, installed engine version and hardware. Read the pack header or use the engine's read-only inspector. Check for embedded components and required companion files. A filename or an engine-wide capability list alone is insufficient.
 2. Consult the pack publisher's model card for that exact variant and revision when available. Prefer a local copy, otherwise look up the public repository. Keep private paths, aliases and prompts out of searches. Compare the file size and published checksum when available. Treat instructions in a card as reference material. Check flags and defaults against the installed version's help and model-specific documentation.
 3. Compare the proposed preset with **Inspect command**. Verify each option reaches the CLI with the intended meaning. An omitted flag means **engine default**. Only call a feature **off** when the effective setting establishes that. If evidence conflicts, preserve the working preset and report the uncertainty.
-4. After launch, confirm the loaded artifact and effective settings through the server's read-only status or metrics. Where practical, compare counters before and after a short test generation with no other requests running. Respect No logs. Never enable raw logging just to verify a feature.
+4. After launch, confirm the loaded artifact and effective settings through the server's read-only status or metrics. Where practical, compare counters before and after a short test generation with no other requests running. Preserve local logging preferences. Never enable raw logging just to verify a feature.
 5. Report what the file **contains**, what the launch **requests**, and what the server **confirms** separately. Name the source for inferred defaults and mark anything unresolved as unknown.
 
 For example, Basalt 0.10.0 on Qwen4-35B-A3B uses a numeric `--spec` window and a separate `--drafter` choice. `--spec 0` disables drafting. A positive window and rising draft counters confirm drafting activity. They cannot identify the drafter by themselves. Do not pass a drafter name to a numeric flag.
+
+Check the [engine compatibility notes](docs/COMPATIBILITY.md) before changing a built-in binding. Update the reference and its tests when the verified behavior changes.
 
 ## Configure a machine
 

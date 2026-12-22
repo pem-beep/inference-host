@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { RuntimeStatus } from "./types";
 
 type Model = { name: string; size: number; stamp: string };
@@ -9,16 +9,16 @@ type Progress = { stage: string; done: number; total: number };
 const size = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(2)} GiB`;
 
 export function DockerModels({
-  active,
   status,
   modelDir,
+  volume,
   onInventory,
   onBusy,
   onChanged,
 }: {
-  active: boolean;
   status: RuntimeStatus;
   modelDir: string;
+  volume: string;
   onInventory: (names: string[]) => void;
   onBusy: (busy: boolean) => void;
   onChanged: () => Promise<void>;
@@ -35,7 +35,7 @@ export function DockerModels({
   const blocked =
     busy || loading || !stopped || !inventory || inventory.consumers.length > 0;
 
-  async function refresh(clearError = true) {
+  const refresh = useCallback(async (clearError = true) => {
     setLoading(true);
     if (clearError) setError("");
     try {
@@ -54,11 +54,11 @@ export function DockerModels({
     } finally {
       setLoading(false);
     }
-  }
+  }, [onInventory]);
 
   useEffect(() => {
-    if (active && !busy) void refresh();
-  }, [active]);
+    void refresh();
+  }, [refresh]);
 
   async function choose() {
     setError("");
@@ -129,22 +129,21 @@ export function DockerModels({
   return (
     <section className="panel docker-models" aria-label="Docker Models">
       <header>
-        <span>DM</span>
-        <h2>NInfer volume</h2>
+        <h2>NInfer storage</h2>
       </header>
       <div className="panel-body">
         <div className="docker-model-toolbar">
           <div>
-            <strong>ninfer-models</strong>
+            <strong>{volume}</strong>
             <p>
               Models stored in Docker. Adding or removing a model requires no
               image rebuild.
             </p>
           </div>
-          <button disabled={busy || loading} onClick={() => void refresh()}>
+          <button type="button" disabled={busy || loading} onClick={() => void refresh()}>
             {loading ? "Refreshing…" : "Refresh"}
           </button>
-          <button
+          <button type="button"
             className="primary"
             disabled={blocked}
             onClick={() => void choose()}
@@ -154,7 +153,7 @@ export function DockerModels({
         </div>
         {!stopped && (
           <p className="docker-model-notice">
-            Stop inference in Control to add or remove models.
+            Stop inference in Runtime to add or remove models.
           </p>
         )}
         {!!inventory?.consumers.length && (
@@ -191,8 +190,7 @@ export function DockerModels({
               </small>
             )}
             <small>
-              Keep the panel open until the operation finishes. You can switch
-              tabs.
+              Keep the panel open until the operation finishes.
             </small>
           </div>
         )}
@@ -204,22 +202,21 @@ export function DockerModels({
               A matching copy is kept in {modelDir}. Existing files are never
               overwritten. Copies are verified before use.
             </p>
-            <button
+            <button type="button"
               className="primary"
               disabled={blocked}
               onClick={() => void operate("add")}
             >
               Copy and verify
             </button>
-            <button disabled={busy} onClick={() => setSource("")}>
+            <button type="button" disabled={busy} onClick={() => setSource("")}>
               Cancel
             </button>
           </div>
         )}
         {removing && (
-          <div
+          <fieldset
             className="docker-model-confirm"
-            role="group"
             aria-label="Confirm model removal"
           >
             <strong>Remove {removing.name} from Docker?</strong>
@@ -227,17 +224,17 @@ export function DockerModels({
               This deletes {size(removing.size)} from the volume. The Windows
               original is kept so you can add it again later.
             </p>
-            <button
+            <button type="button"
               className="docker-model-delete"
               disabled={blocked}
               onClick={() => void operate("remove")}
             >
               Remove Docker copy
             </button>
-            <button disabled={busy} onClick={() => setRemoving(null)}>
+            <button type="button" disabled={busy} onClick={() => setRemoving(null)}>
               Cancel
             </button>
-          </div>
+          </fieldset>
         )}
         {inventory && (
           <>
@@ -274,7 +271,7 @@ export function DockerModels({
                         <small>{model.size.toLocaleString()} bytes</small>
                       </td>
                       <td>
-                        <button
+                        <button type="button"
                           disabled={blocked}
                           aria-label={`Remove ${model.name}`}
                           onClick={() => {

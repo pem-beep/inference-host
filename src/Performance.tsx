@@ -60,12 +60,19 @@ export function Sparkline({
   unit,
   values,
   live,
+  unavailable = false,
 }: {
   label: string;
   unit: string;
   values: number[];
   live: boolean;
+  unavailable?: boolean;
 }) {
+  if (unavailable) return (
+    <div className="plot"><div className="plot-head"><span className="plot-label">{label}</span></div>
+      <div className="plot-body"><div className="plot-empty">Sensor unavailable</div></div>
+    </div>
+  );
   const W = 100;
   const H = 40;
   const PX = 3;
@@ -99,7 +106,7 @@ export function Sparkline({
       </div>
       <div className="plot-body">
         {n < 2 ? (
-          <div className="plot-empty">collecting…</div>
+          <div className="plot-empty">Collecting samples…</div>
         ) : (
           <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden>
             {[1, 2, 3].map((q) => (

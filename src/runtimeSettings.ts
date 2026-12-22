@@ -95,10 +95,10 @@ export function settingsForStatus(
       }
     }
   }
-  const backend: Backend = data.models["llama.cpp"].length
+  const backend: Backend = data.models["llama.cpp"]?.length
     ? "llama.cpp"
-    : data.models.NInfer.length ? "NInfer"
-    : Object.keys(data.models).find((id) => data.models[id].length) ?? "NInfer";
+    : data.models.NInfer?.length ? "NInfer"
+    : Object.keys(data.models).find((id) => data.models[id].length) ?? (data.models["llama.cpp"] ? "llama.cpp" : Object.keys(data.models)[0]);
   return { runtime: defaultRuntime(data, backend) };
 }
 

@@ -2,13 +2,14 @@ import { useEffect, useState } from "react";
 import { defaultRuntime } from "./runtimeSettings";
 import { ControlTab } from "./ControlTab";
 import { TabBar } from "./TabBar";
-import { type Tab } from "./tabs";
+import { tabs, type Tab } from "./tabs";
 import { TabViews } from "./TabViews";
 import { useRuntime } from "./useRuntime";
 
 import mark from "../src-tauri/icons/host.svg";
-import { Glyph } from "./Glyph";
+import { contours, Glyph } from "./Glyph";
 
+import { activeBackend, ManageEngines, visibleData } from "./ManageEngines";
 import { endpoint } from "./clientConfigs";
 
 function Endpoint() {
@@ -39,19 +40,33 @@ function Endpoint() {
 
 export default function App() {
   const controller = useRuntime();
-  const { data, runtime, status, logs, setData, error } =
+  const { data: all, hidden, setHidden, runtime, status, logs, setData, error } =
     controller;
   const [storageBusy, setStorageBusy] = useState(false);
   const [dockerNames, setDockerNames] = useState<string[] | null>(null);
   const [tab, setTab] = useState<Tab>("control");
 
-  if (!data || !runtime) {
+  if (!all || !runtime) {
     return (
       <main className="loading">
         <div className="eyebrow">INFERENCE HOST</div>
         <h1>{error || "Loading local catalogue..."}</h1>
       </main>
     );
+  }
+
+  const active = activeBackend(status);
+  const data = visibleData(all, hidden, active ?? runtime.backend);
+  function changeEngines(next: string[]) {
+    if (!all || !runtime) return;
+    const updated = visibleData(all, next, active);
+    if (!Object.hasOwn(updated.capabilities, runtime.backend)) {
+      const ids = Object.keys(updated.capabilities);
+      const backend = ids.find(id => updated.models[id].length) ?? ids[0];
+      controller.setRuntime(defaultRuntime(updated, backend));
+      controller.setPresetName("");
+    }
+    setHidden(next);
   }
 
   return (
@@ -62,11 +77,15 @@ export default function App() {
         <Endpoint />
       </header>
       {tab !== "control" && (
-        <div className="runtime-strip">
-          <i className={`status-dot ${status.phase}`} />
-          <span>{status.phase}</span>
-          <strong>{status.backend}</strong>
-          <code>{status.model}</code>
+        <div className="page-header panel">
+          {contours}
+          <h2><Glyph name={tab} size={23} />{tabs[tab]}</h2>
+          {tab === "engines" ? <ManageEngines all={all} visible={data} active={active} disabled={storageBusy} onChange={changeEngines} /> : <div className="runtime-strip">
+            <i className={`status-dot ${status.phase}`} />
+            <span>{status.phase}</span>
+            <strong>{status.backend}</strong>
+            <code>{status.model}</code>
+          </div>}
         </div>
       )}
       {tab === "control" && (
@@ -79,11 +98,17 @@ export default function App() {
         />
       )}
       <TabViews
+        navigate={setTab}
+        current={runtime}
         tab={tab}
         data={data}
         status={status}
         logs={logs}
         onSelect={(backend, file) => {
+          if (tab === "engines" && runtime.backend === backend && runtime.model === file) {
+            setTab("control");
+            return;
+          }
           const model = data.models[backend].find((item) => item.file === file);
           controller.setRuntime(defaultRuntime(data, backend, model));
           controller.setPresetName("");

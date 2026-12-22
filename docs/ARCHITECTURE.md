@@ -13,9 +13,9 @@ React owns the editor and tool screens. Rust discovers models, validates launch 
 
 ## Windows, Docker and WSL 2
 
-The panel runs on Windows. Native engines run as Windows processes. NInfer runs in a Linux container through the Docker CLI. On the development machine, Docker Desktop uses its WSL 2 backend. Additional JSON definitions can also run local Docker images with a read-only single-file bind mount. The panel manages the container through Docker and reaches it through the published loopback port. This workflow works without a separate Ubuntu distribution or Ubuntu integration.
+The panel runs on Windows. Native engines run as Windows processes. NInfer runs in a Linux container through the Docker CLI. Docker Desktop can use its WSL 2 backend. Additional JSON definitions can also run local Docker images with a read-only single-file bind mount. The panel manages the container through Docker and reaches it through the published loopback port. This workflow works without a separate Ubuntu distribution or Ubuntu integration.
 
-An independently started server in WSL can be used as an external server if its OpenAI-compatible endpoint is reachable from Windows at `127.0.0.1:8080`. The panel does not currently start or supervise Linux processes directly through `wsl.exe`. A future WSL adapter would need to handle distribution selection, Linux model paths, readiness and shutdown of the owned Linux process.
+An independently started server in WSL can be used as an external server if its OpenAI-compatible endpoint is reachable from Windows at `127.0.0.1:8080`. The panel does not currently start or supervise Linux processes directly through `wsl.exe`.
 
 ## Engine extensions
 
@@ -47,6 +47,12 @@ failure states:  starting, ready, or stopping -> failed
 external server: detected -> connected
 ```
 
-The supervisor tracks the native process ID or NInfer container and saves reconnection information locally. On reopen it checks whether the recorded runtime is still present. A server discovered on port 8080 without a matching ownership record is shown as connected, with read-only runtime controls.
+The supervisor tracks the native process ID or Docker container and saves reconnection information locally. On reopen it checks whether the recorded runtime is still present. A server discovered on port 8080 without a matching ownership record is shown as connected, with read-only runtime controls.
 
-Runtime displays command results and runtime logs independently. Monitor parses the same bounded log stream and polls GPU telemetry only while visible. Models groups matching engines by filename. Opening the NInfer volume view explicitly queries Docker.
+## Monitoring and file discovery
+
+[Monitor](../src/Track.tsx) reads GPU 0 through [NVML](../src-tauri/src/gpu.rs) while visible. The [poller](../src/gpuPolling.ts) waits two seconds between GPU samples and one second between numeric server samples. It pauses when the document is hidden.
+
+Monitor reads numeric counters from supported engines. The host keeps a bounded buffer of recent engine output in memory for diagnostics. Docker, engines and clients may independently persist logs. Client requests go directly to the engine.
+
+[Models](../src/Inventory.tsx) groups files by matching engine. Engines displays file evidence from the [catalog](../src-tauri/src/model_catalog.rs) separately from the [reviewed builds](COMPATIBILITY.md). Hiding an engine changes the visible list without changing the registry or deleting presets.

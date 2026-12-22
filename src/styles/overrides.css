@@ -1,11 +1,9 @@
 /* Numeric readouts: keep widths stable while values tick */
 
 .track-cell strong,
-.gpu-readout .track-cell strong,
 .plot-value,
 .gauge-value,
 .metric strong,
-.histo-head strong,
 .range output,
 .plot-foot,
 .gauge-foot {
@@ -45,8 +43,5 @@
   }
   .workspace {
     grid-template-columns: 1fr;
-  }
-  .masthead h1 {
-    font-size: 32px;
   }
 }

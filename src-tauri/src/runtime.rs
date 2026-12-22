@@ -26,7 +26,6 @@ use crate::{
 
 const LOG_LIMIT: usize = 1000;
 const READY_ATTEMPTS: usize = 480;
-const NINFER_CONTAINER: &str = "llm-control-ninfer";
 
 /// Current time as ISO-8601 UTC (second precision).
 fn now_iso() -> String {
@@ -34,60 +33,6 @@ fn now_iso() -> String {
         .duration_since(SystemTime::UNIX_EPOCH)
         .map(|d| crate::timestamp::unix_to_iso(d.as_secs() as i64))
         .unwrap_or_default()
-}
-const GPU_QUERY: &str = "name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw";
-
-/// Live GPU telemetry from `nvidia-smi` (GPU 0). `None` when the tool is
-/// unavailable or the query fails (non-NVIDIA hardware, driver issues).
-#[derive(Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GpuStats {
-    pub name: String,
-    pub utilization: Option<f64>,
-    pub vram_used_mib: Option<f64>,
-    pub vram_total_mib: Option<f64>,
-    pub temperature_c: Option<f64>,
-    pub power_w: Option<f64>,
-}
-
-pub async fn query_gpu() -> Option<GpuStats> {
-    let output = timeout(
-        Duration::from_secs(2),
-        hidden_command("nvidia-smi")
-            .kill_on_drop(true)
-            .arg(format!("--query-gpu={GPU_QUERY}"))
-            .arg("--format=csv,noheader,nounits")
-            .output(),
-    )
-    .await
-    .ok()?;
-    let output = output.ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let line = stdout.lines().next()?;
-    let mut fields = line.split(',');
-    let name = fields.next()?.trim().to_string();
-    if name.is_empty() {
-        return None;
-    }
-    let rest: Vec<f64> = fields
-        .map(|value| value.trim().parse())
-        .collect::<Result<Vec<f64>, _>>()
-        .ok()?;
-    if rest.len() < 5 {
-        return None;
-    }
-    let [util, used, total, temp, power] = [rest[0], rest[1], rest[2], rest[3], rest[4]];
-    Some(GpuStats {
-        name,
-        utilization: Some(util),
-        vram_used_mib: Some(used),
-        vram_total_mib: Some(total),
-        temperature_c: Some(temp),
-        power_w: Some(power),
-    })
 }
 
 #[derive(Default)]
@@ -138,20 +83,6 @@ impl RuntimeSupervisor {
 
     pub async fn no_logs(&self) -> bool {
         self.inner.lock().await.no_logs
-    }
-
-    pub async fn set_no_logs(&self, dir: &Path, enabled: bool) -> Result<(), String> {
-        let _gate = self.refresh_gate.lock().await;
-        let marker = dir.join("no-logs");
-        if enabled {
-            fs::create_dir_all(dir).and_then(|_| fs::write(marker, b"")).map_err(|e| e.to_string())?;
-        } else if let Err(e) = fs::remove_file(marker) {
-            if e.kind() != std::io::ErrorKind::NotFound { return Err(e.to_string()); }
-        }
-        let mut inner = self.inner.lock().await;
-        inner.no_logs = enabled;
-        if enabled { inner.logs.clear(); }
-        Ok(())
     }
 
     pub async fn status(&self) -> RuntimeStatus {
@@ -436,23 +367,6 @@ impl RuntimeSupervisor {
         self.push_log(&app, "Runtime stopped".into()).await;
         self.emit_status(&app).await;
         Ok(self.status().await)
-    }
-
-    pub async fn clear_stale_ninfer(&self, app: AppHandle) -> Result<(), String> {
-        let output = hidden_command("docker")
-            .args(["rm", NINFER_CONTAINER])
-            .output()
-            .await
-            .map_err(|error| format!("Could not clear NInfer container: {error}"))?;
-        if !output.status.success() {
-            let message = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-            if !message.contains("No such container") {
-                return Err(message);
-            }
-        }
-        self.push_log(&app, "Cleared stale NInfer container".into())
-            .await;
-        Ok(())
     }
 
     async fn start_native(
@@ -751,9 +665,9 @@ mod ownership_tests {
     use super::*;
     #[test]
     fn previous_ninfer_owner_can_reconnect() {
-        let legacy = r#"{"kind":"nInfer","container":"llm-control-ninfer"}"#;
+        let legacy = r#"{"kind":"nInfer","container":"legacy-test-container"}"#;
         let owner: SavedOwner = serde_json::from_str(legacy).unwrap();
-        assert!(matches!(owner, SavedOwner::Docker { container } if container == NINFER_CONTAINER));
+        assert!(matches!(owner, SavedOwner::Docker { container } if container == "legacy-test-container"));
     }
 }
 
@@ -900,18 +814,17 @@ mod privacy_tests {
     use super::*;
 
     #[test]
-    fn disabling_logs_clears_buffer_and_survives_reopen() {
+    fn local_marker_disables_capture_on_startup() {
         let dir = std::env::temp_dir().join(format!("panel-logging-{}", std::process::id()));
         fs::create_dir(&dir).unwrap();
         tokio::runtime::Builder::new_current_thread().build().unwrap().block_on(async {
             let runtime = RuntimeSupervisor::with_logging_preference(&dir);
             assert!(!runtime.no_logs().await);
-            runtime.inner.lock().await.logs.push_back("old".into());
-            runtime.set_no_logs(&dir, true).await.unwrap();
-            assert!(runtime.logs().await.is_empty());
+            let marker = dir.join("no-logs");
+            fs::write(&marker, "").unwrap();
             let reopened = RuntimeSupervisor::with_logging_preference(&dir);
             assert!(reopened.no_logs().await);
-            reopened.set_no_logs(&dir, false).await.unwrap();
+            fs::remove_file(marker).unwrap();
             assert!(!RuntimeSupervisor::with_logging_preference(&dir).no_logs().await);
         });
         fs::remove_dir(dir).unwrap();

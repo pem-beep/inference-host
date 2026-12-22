@@ -1,24 +1,11 @@
 import { ClientSetup } from "../ClientSetup";
 import { Performance } from "../Performance";
-import { Glyph } from "../Glyph";
+import { contours, Glyph } from "../Glyph";
 import { useState } from "react";
 import { visibleLogLines } from "../logstats";
 import { formatTokens, speculationSetting } from "../runtimeSettings";
 import type { BootstrapData, RuntimeSettings, RuntimeStatus } from "../types";
 import type { useRuntime } from "../useRuntime";
-
-// Static contour artwork. Independent of diagnostics polling.
-const contours = (
-  <svg className="contours" aria-hidden="true" viewBox="0 0 600 200" preserveAspectRatio="none" fill="none">
-    {Array.from({ length: 39 }, (_, i) => {
-      const t = i / 38;
-      const a = 210 + 150 * t;
-      const y = 26 + 142 * t;
-      return <path key={i} stroke="currentColor" strokeWidth="1" opacity={0.24 + 0.54 * (1 - t)}
-        d={`M-20 ${113 + t * 90} C110 ${127 + t * 105} ${a - 95} ${y} ${a} ${y} S${a + 98} ${180 - 148 * t} 620 ${66 + t * 49}`} />;
-    })}
-  </svg>
-);
 
 const phaseLabel: Record<RuntimeStatus["phase"], string> = {
   stopped: "Stopped",
@@ -44,6 +31,7 @@ function cacheSummary(settings: RuntimeSettings) {
 }
 
 export function ControlPanel({
+  ninferConfigured,
   capabilities,
   status,
   runtime,
@@ -55,6 +43,7 @@ export function ControlPanel({
   output,
   logs,
 }: {
+  ninferConfigured: boolean;
   capabilities: BootstrapData["capabilities"];
   status: RuntimeStatus;
   runtime: RuntimeSettings;
@@ -77,10 +66,11 @@ export function ControlPanel({
     : undefined;
   const modelName = (stopped ? model?.id || runtime.model : status.model) ||
     (external ? "External runtime" : "No model selected");
+  const missingDockerSetup = runtime.backend === "NInfer" && !ninferConfigured;
   const missingDockerModel = runtime.backend === "NInfer" &&
     dockerNames !== null && !dockerNames.includes(runtime.model);
   const canStart = stopped && !actions.busy && !storageBusy && !!runtime.model &&
-    !missingDockerModel;
+    !missingDockerSetup && !missingDockerModel;
   const canStop = !stopped && !external && status.phase !== "stopping";
   const visibleLogs = actions.noLogs ? [] : visibleLogLines(logs, showStats);
 
@@ -126,22 +116,15 @@ export function ControlPanel({
             key={JSON.stringify([status.backend, status.model, status.startedAt])} status={status} />}
         </div>
       </div>
-      {stopped && missingDockerModel && (
-        <p className="runtime-message">Add this model under Models → NInfer volume before starting NInfer.</p>
+      {stopped && missingDockerSetup && (
+        <p className="runtime-message">Configure Docker under Engines → NInfer before starting this model.</p>
+      )}
+      {stopped && !missingDockerSetup && missingDockerModel && (
+        <p className="runtime-message">Add this model under Engines → NInfer → Manage Docker storage before starting NInfer.</p>
       )}
       <output className="action-output" hidden={!output}>{output}</output>
 
       <div className="runtime-footer">
-        <div className="logging">
-      <label className="log-switch">
-        <input type="checkbox" role="switch" checked={actions.noLogs} disabled={actions.busy || transitioning}
-          onChange={(event) => void actions.changeLogging(event.target.checked)} /> No logs
-      </label>
-      {actions.noLogs && <p className="log-hint">
-        Raw logs off. Numeric metrics only.
-        {external ? " External servers manage their own logs." : !stopped ? " Restart after changing this setting." : ""}
-      </p>}
-        </div>
       <details className="runtime-diagnostics" onToggle={e => setExpanded(e.currentTarget.open)}>
         <summary><Glyph name="terminal" size={16} /> Runtime diagnostics <Glyph name="arrow" size={13} /></summary>
         {expanded && <Performance status={status} capabilities={capabilities} />}
@@ -150,9 +133,6 @@ export function ControlPanel({
           <button type="button" onClick={() => void actions.inspect()} disabled={actions.busy}>
             Inspect command
           </button>
-          {runtime.backend === "NInfer" && <button type="button" onClick={() => void actions.clearStale()} disabled={actions.busy || (!stopped && status.phase !== "failed")}>
-            Clear stale NInfer
-          </button>}
         </div>
         {!actions.noLogs && <><div className="console-head">
           <span>Runtime log</span>

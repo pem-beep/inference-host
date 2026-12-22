@@ -122,15 +122,6 @@ export async function stopRuntime(): Promise<RuntimeStatus> {
   return invoke<RuntimeStatus>("stop_runtime");
 }
 
-export async function clearStaleNinfer(): Promise<void> {
-  if (!window.__TAURI_INTERNALS__) return;
-  return invoke<void>("clear_stale_ninfer");
-}
-
-export async function setNoLogs(enabled: boolean) {
-  if (window.__TAURI_INTERNALS__) await invoke("set_no_logs", { enabled });
-}
-
 export async function loadRuntimeLogs(): Promise<string[]> {
   if (!window.__TAURI_INTERNALS__) return [];
   return invoke<string[]>("runtime_logs");

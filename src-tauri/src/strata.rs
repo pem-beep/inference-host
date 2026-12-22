@@ -74,11 +74,13 @@ pub fn discover(dir: &Path) -> Result<Vec<ModelInfo>, String> {
             .iter()
             .any(|a| matches!(a.as_str(), Some("--resident-experts" | "--mmap-experts")));
         models.push(ModelInfo {
+            size_bytes: None,
             file: file.clone(),
             id: id.clone(),
             label: format!("{} [{}]", id, if low_ram { "Low RAM" } else { "Full RAM" }),
             backend: STRATA.into(),
-            acceleration: Some("MTP".into()),
+            acceleration: None,
+            draft_present: None,
             runtime_defaults: Some(RuntimeSettings {
                 backend: STRATA.into(),
                 model: file,
@@ -204,15 +206,8 @@ pub fn prepare(paths: &AppPaths, preset: &Preset) -> Result<(), String> {
         .into();
     cfg["host"] = "127.0.0.1".into();
     cfg["port"] = 8080.into();
-    cfg["log"] = paths
-        .data_dir
-        .join("strata-engine.log")
-        .display()
-        .to_string()
-        .into();
-    if paths.data_dir.join("no-logs").try_exists().unwrap_or(true) {
-        cfg["log"] = if cfg!(windows) { "NUL" } else { "/dev/null" }.into();
-    }
+    // Do not create a second, persistent copy of engine diagnostics.
+    cfg["log"] = if cfg!(windows) { "NUL" } else { "/dev/null" }.into();
     // Only the desktop app's known origins are permitted for API access.
     cfg["cors_origins"] = json!([
         "http://tauri.localhost",
@@ -369,18 +364,14 @@ mod live_tests {
             .args(&plan.args)
             .current_dir(plan.working_dir.as_ref().unwrap())
             .stdin(Stdio::null())
-            .stdout(Stdio::from(
-                fs::File::create(paths.data_dir.join("strata-lifecycle.out.log")).unwrap(),
-            ))
-            .stderr(Stdio::from(
-                fs::File::create(paths.data_dir.join("strata-lifecycle.err.log")).unwrap(),
-            ));
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
         let mut server = Server(command.spawn().unwrap());
         let started = Instant::now();
         loop {
             assert!(
                 server.0.try_wait().unwrap().is_none(),
-                "Strata exited; inspect the lifecycle logs"
+                "Strata exited before becoming ready"
             );
             if let Ok(health) = request("GET", "/health", "") {
                 if health.contains("\"loaded\": true") {

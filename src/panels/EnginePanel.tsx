@@ -1,3 +1,4 @@
+import { vq2Warning } from "../engineAudit";
 import { engineIds } from "../engines";
 import {
   contexts,
@@ -58,7 +59,7 @@ export function EnginePanel({
       <div className="backend-grid">
         {backends.map(
           (backend) => (
-            <button
+            <button type="button"
               className={`backend-card ${runtime.backend === backend ? "active" : ""}`}
               aria-pressed={runtime.backend === backend}
               title={data.capabilities[backend].summary}
@@ -186,6 +187,7 @@ export function EnginePanel({
             </option>
           ))}
         </select>
+        {runtime.backend === "Infernix" && runtime.kvType === "vq2" && <small role="status">{vq2Warning}</small>}
       </Field>
       {runtime.backend === "Infernix" && (
         <Field label="Token embeddings" badge="Restart">
@@ -258,11 +260,11 @@ export function EnginePanel({
           )}
         </Field>
         <Field label="Speculation" badge={managed ? "Automatic" : "Restart"}>
-          {managed ? <span className="spec-readout">
+          {managed ? <output className="spec-readout">
             <strong>{speculationSetting(runtime, capability, selected)}</strong>
             {runtime.backend === "Basalt" && selected?.acceleration &&
               <small>In pack · {selected.acceleration}</small>}
-          </span> : <select
+          </output> : <select
             value={runtime.spec || capability.defaultSpec}
             onChange={(event) =>
               onRuntimeChange({ ...runtime, spec: event.target.value })
@@ -274,9 +276,8 @@ export function EnginePanel({
               </option>
             ))}
           </select>}
-          {managed && runtime.backend === "Basalt" && selected?.acceleration?.includes("DFlash2") &&
-            /^qwen4-35b-a3b\b/i.test(selected.id) &&
-            <small>Basalt 0.10.0 defaults to DFlash2 on Qwen4-35B-A3B. Monitor shows draft acceptance.</small>}
+          {managed && runtime.backend === "Basalt" && selected?.acceleration &&
+            <small>Basalt selects the drafter at startup. Monitor shows draft acceptance.</small>}
         </Field>
       </div>
     </Panel>

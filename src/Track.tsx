@@ -1,5 +1,6 @@
 import { Performance, Sparkline } from "./Performance";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Glyph } from "./Glyph";
 import { queryGpuStats } from "./api";
 import { startGpuPolling } from "./gpuPolling";
 import type { ReqDoneEvent, ReqStartEvent, ThroughputEvent } from "./logstats";
@@ -19,8 +20,11 @@ type TrackProps = {
 type FeedEvent = ThroughputEvent | ReqStartEvent | ReqDoneEvent;
 
 export function Track({ logs, status, noLogs, capabilities }: TrackProps) {
-  const [gpu, setGpu] = useState<GpuStats | null>(null);
-  useEffect(() => startGpuPolling<GpuStats | null>(queryGpuStats, setGpu), []);
+  const [samples, setSamples] = useState<GpuStats[] | null>([]);
+  useEffect(() => startGpuPolling(queryGpuStats, sample => {
+    setSamples(old => sample ? [...(old ?? []).slice(1 - SERIES_MAX), sample] : null);
+  }), []);
+  const gpu = samples?.at(-1);
   // Keep parsed results only for the current bounded snapshot.
   const previous = useRef(new Map<string, FeedEvent | null>());
   const parsed = useMemo(() => {
@@ -94,50 +98,15 @@ export function Track({ logs, status, noLogs, capabilities }: TrackProps) {
     ? (parsed.throughput?.prefill ?? parsed.lastDone?.prefill ?? null)
     : (parsed.lastDone?.prefill ?? parsed.throughput?.prefill ?? null);
 
-  // Rolling GPU history (events arrive ~2s apart; keep the last 120).
-  const gpuBuffer = useRef<
-    {
-      util: number | null;
-      vram: number | null;
-      temp: number | null;
-      power: number | null;
-    }[]
-  >([]);
-  const gpuVramPct =
-    gpu && gpu.vramUsedMib !== null && gpu.vramTotalMib
-      ? (gpu.vramUsedMib / gpu.vramTotalMib) * 100
-      : null;
-  useEffect(() => {
-    if (!gpu) return;
-    const buffer = gpuBuffer.current;
-    buffer.push({
-      util: gpu.utilization,
-      vram: gpuVramPct,
-      temp: gpu.temperatureC,
-      power: gpu.powerW,
-    });
-    if (buffer.length > SERIES_MAX) buffer.shift();
-  }, [gpu, gpuVramPct]);
-  const pickSeries = (
-    get: (s: (typeof gpuBuffer.current)[number]) => number | null,
-  ) => gpuBuffer.current.map(get).filter((v): v is number => v !== null);
-  const utilSeries = pickSeries((s) => s.util);
-  const vramSeries = pickSeries((s) => s.vram);
-  const tempSeries = pickSeries((s) => s.temp);
-  const powerSeries = pickSeries((s) => s.power);
+  const history = (key: Exclude<keyof GpuStats, "name">, scale = 1) =>
+    (samples ?? []).flatMap(row => row[key] === null ? [] : [row[key] / scale]);
 
   return (
     <div className="track">
       <div className="track-head">
-        <div>
-          <div className="eyebrow">{noLogs ? "Numeric metrics / No logs" : "Live telemetry"}</div>
-          <h2 className="track-title">{status.model ?? "Monitor"}</h2>
-        </div>
-        <div className={`track-stamp${busy ? " hot" : ""}`}>
-          {online ? (numeric ? "online" : busy ? "generating" : "idle") : "offline"}
-        </div>
+        <h3><Glyph name="track" />Inference</h3>
+        <span>{numeric ? "Numeric metrics" : "Engine logs"}</span>
       </div>
-
       {numeric ? <Performance status={status} capabilities={capabilities} /> : <>
       <div className="track-readout">
         <div className="track-cell">
@@ -219,73 +188,19 @@ export function Track({ logs, status, noLogs, capabilities }: TrackProps) {
       </div>
 
       </>}
+      <div className="track-head">
+        <h3><Glyph name="engines" />{gpu?.name ?? "GPU"}</h3>
+        {gpu && <span>NVML · GPU 0{gpu.vramTotalMib ? " · " + (gpu.vramTotalMib / 1024).toFixed(1) + " GiB total" : ""}</span>}
+      </div>
       {gpu ? (
-        <div className="gpu">
-          <div className="gpu-head">
-            <div>
-              <div className="eyebrow">GPU · {gpu.name}</div>
-              <h3 className="gpu-title">HARDWARE</h3>
-            </div>
-          </div>
-          <div className="gpu-readout">
-            <div className="track-cell">
-              <span>VRAM</span>
-              <strong>
-                {gpu.vramUsedMib === null || !gpu.vramTotalMib
-                  ? "—"
-                  : `${(gpu.vramUsedMib / 1024).toFixed(1)} / ${(gpu.vramTotalMib / 1024).toFixed(1)} GB`}
-              </strong>
-            </div>
-            <div className="track-cell">
-              <span>Utilization</span>
-              <strong>
-                {gpu.utilization === null
-                  ? "—"
-                  : `${gpu.utilization.toFixed(0)}%`}
-              </strong>
-            </div>
-            <div className="track-cell">
-              <span>Temp</span>
-              <strong>
-                {gpu.temperatureC === null
-                  ? "—"
-                  : `${gpu.temperatureC.toFixed(0)}°C`}
-              </strong>
-            </div>
-            <div className="track-cell">
-              <span>Power</span>
-              <strong>
-                {gpu.powerW === null ? "—" : `${gpu.powerW.toFixed(0)} W`}
-              </strong>
-            </div>
-          </div>
-          <div className="track-gauges">
-            <Gauge
-              label="VRAM used"
-              unit="%"
-              values={vramSeries}
-              tone="heat"
-              live={online}
-            />
-            <Gauge
-              label="GPU utilization"
-              unit="%"
-              values={utilSeries}
-              tone="heat"
-              live={online}
-            />
-          </div>
-          <div className="gpu-histos">
-            <Histogram label="Temp" unit="°C" values={tempSeries} />
-            <Histogram label="Power" unit="W" values={powerSeries} />
-            <Histogram label="Util" unit="%" values={utilSeries} />
-            <Histogram label="VRAM" unit="%" values={vramSeries} />
-          </div>
+        <div className="gpu-charts">
+          <Sparkline label="VRAM used" unit="GiB" values={history("vramUsedMib", 1024)} live unavailable={gpu.vramUsedMib === null} />
+          <Sparkline label="Utilization" unit="%" values={history("utilization")} live unavailable={gpu.utilization === null} />
+          <Sparkline label="Temperature" unit="°C" values={history("temperatureC")} live unavailable={gpu.temperatureC === null} />
+          <Sparkline label="Power" unit="W" values={history("powerW")} live unavailable={gpu.powerW === null} />
         </div>
       ) : (
-        <div className="gpu gpu-none">
-          <span>GPU telemetry unavailable — nvidia-smi not found</span>
-        </div>
+        <p className="panel gpu-none">{samples === null ? "GPU telemetry unavailable. Check the NVIDIA driver and NVML support." : "Reading GPU sensors…"}</p>
       )}
 
       {!noLogs && <div className="track-feed">
@@ -317,49 +232,6 @@ function pushSeries(series: number[], value: number | null) {
   if (value === null) return;
   series.push(value);
   if (series.length > SERIES_MAX) series.shift();
-}
-
-function Histogram({
-  label,
-  unit,
-  values,
-}: {
-  label: string;
-  unit: string;
-  values: number[];
-}) {
-  if (values.length === 0) return null;
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const avg = values.reduce((a, b) => a + b, 0) / values.length;
-  const latest = values[values.length - 1];
-  const span = Math.max(max - min, 0.001);
-  const bars = values.slice(-60);
-  const barHeight = (v: number) => 12 + ((v - min) / span) * 88;
-  return (
-    <div className="histo">
-      <div className="histo-head">
-        <span>
-          {label} <i>{unit}</i>
-        </span>
-        <strong>{latest.toFixed(1)}</strong>
-      </div>
-      <div className="histo-bars">
-        {bars.map((v, i) => (
-          <span
-            key={i}
-            className={i === bars.length - 1 ? "last" : undefined}
-            style={{ height: `${barHeight(v)}%` }}
-          />
-        ))}
-      </div>
-      <div className="histo-foot">
-        <span>{min.toFixed(1)}</span>
-        <span>{avg.toFixed(1)}</span>
-        <span>{max.toFixed(1)}</span>
-      </div>
-    </div>
-  );
 }
 
 function Gauge({

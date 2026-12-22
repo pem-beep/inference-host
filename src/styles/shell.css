@@ -16,7 +16,21 @@ main { max-width: 1512px; margin: auto; padding: 0 clamp(20px, 3vw, 48px) 48px; 
 .endpoint span { font: 600 10px var(--font-mono); color: var(--muted); }
 .endpoint button { height: 27px; width: 27px; border: 0; background: transparent; color: var(--muted); border-radius: 5px; }
 .endpoint button:hover { background: var(--surface-2); color: var(--ink); }
-.runtime-strip { gap: 10px; font-size: 12px; color: var(--muted); margin: -4px 0 20px; }
+.page-header.panel {
+  isolation: isolate; position: relative; overflow: hidden; margin-bottom: 18px;
+  padding: 22px 24px; display: flex; gap: 18px; align-items: center; justify-content: space-between;
+  background: radial-gradient(ellipse at 55% 120%, #35221b, transparent 52%), var(--surface);
+}
+.page-header.panel h2 { display: flex; align-items: center; gap: 13px; font-size: 26px; }
+.page-header h2 svg { color: var(--accent); }
+.page-header .contours { width: 42%; right: 32%; opacity: .7; }
+.runtime-strip { min-width: 0; gap: 10px; font-size: 12px; color: var(--muted); }
+.runtime-strip i { flex: none; }
+.runtime-strip strong { white-space: nowrap; }
+@media(max-width:760px) {
+  .page-header.panel { display: grid; gap: 10px; grid-template-columns: minmax(0,1fr); padding: 16px; }
+  .page-header .contours { right: 0; opacity: .3; }
+}
 .runtime-strip code { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .runtime-strip span { text-transform: capitalize; }
 .runtime-strip strong { color: var(--ink); }

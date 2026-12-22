@@ -142,9 +142,40 @@ mod arguments;
 use arguments::Argument;
 #[cfg(test)]
 mod contract;
-mod docker;
+pub(crate) mod docker;
 mod registry;
 pub use registry::{registry, warnings};
+
+/// Only expose engine paths. Never serialize client settings or arbitrary env values.
+pub fn configured_paths(paths: &crate::settings::AppPaths) -> std::collections::BTreeMap<String, crate::domain::EnginePath> {
+    use crate::domain::EnginePath;
+    let mut result = std::collections::BTreeMap::new();
+    for (key, path) in [
+        ("LLAMA_SERVER", &paths.llama_server),
+        ("FAST_MTP_SERVER", &paths.fast_mtp_server),
+        ("INFERNIX_SERVER", &paths.infernix_server),
+        ("STRATA_DIR", &paths.strata_dir),
+    ] {
+        if !path.as_os_str().is_empty() {
+            result.insert(key.to_owned(), EnginePath {
+                path: path.display().to_string(),
+                exists: if key == "STRATA_DIR" { path.is_dir() } else { path.is_file() },
+            });
+        }
+    }
+    for (id, engine) in registry() {
+        let Some(cli) = &engine.cli else { continue };
+        if cli.docker.is_none() && !result.contains_key(&cli.env) {
+            if let Ok(path) = cli.executable(id) {
+                result.insert(cli.env.clone(), EnginePath {
+                    path: path.display().to_string(),
+                    exists: path.is_file(),
+                });
+            }
+        }
+    }
+    result
+}
 
 pub fn cli(id: &str) -> Result<&'static Cli, String> {
     registry()

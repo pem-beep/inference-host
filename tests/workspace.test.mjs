@@ -16,10 +16,22 @@ test("production workspace exposes hosting and storage controls", async () => {
     const { default: Inventory } = await server.ssrLoadModule("/src/Inventory.tsx");
     const { loadBootstrap } = await server.ssrLoadModule("/src/api.ts");
     const nav = renderToStaticMarkup(createElement(TabBar, { tab: "control" }));
-    assert.match(nav, /Runtime.*Engines.*Models.*Monitor/);
+    assert.match(nav, /Runtime.*Engines.*Models.*Monitor.*Help/);
     assert.doesNotMatch(nav, /Chat|Benchmark|Search|History/);
     globalThis.window = {};
     const data = await loadBootstrap();
+    const { initialHidden, visibleData } = await server.ssrLoadModule("/src/ManageEngines.tsx");
+    const { settingsForStatus } = await server.ssrLoadModule("/src/runtimeSettings.ts");
+    const fresh = visibleData(data, initialHidden(data));
+    assert.equal(fresh.models.NInfer, undefined);
+    assert.equal(fresh.capabilities.NInfer, undefined);
+    assert.ok(fresh.models.Infernix.length); // A shared extension does not require Docker.
+    const existing = { ...data, presets: [{ runtime: { backend: "NInfer" } }] };
+    assert.ok(visibleData(existing, initialHidden(existing)).models.NInfer);
+    assert.ok(visibleData(data, ["NInfer"], "NInfer").capabilities.NInfer);
+    const onlyBasalt = visibleData(data, Object.keys(data.models).filter(name => name !== "Basalt"));
+    assert.equal(settingsForStatus(onlyBasalt, data.status).runtime.backend, "Basalt");
+    assert.ok(data.capabilities.NInfer);
     const { Track } = await server.ssrLoadModule("/src/Track.tsx");
     const renderMonitor = (backend, capabilities) => renderToStaticMarkup(createElement(Track, {
       capabilities,
@@ -29,6 +41,7 @@ test("production workspace exposes hosting and storage controls", async () => {
     const monitor = renderMonitor("Basalt", data.capabilities);
     const { draftSummary } = await server.ssrLoadModule("/src/Performance.tsx");
     assert.match(monitor, /Drafts accepted/);
+    assert.match(draftSummary(25179, 17659), /^70\.1%/);
     assert.match(draftSummary(5369, 3138), /^58.4%/);
     assert.equal(draftSummary(0, 0), "No proposals yet");
     assert.equal(draftSummary(null, null), "Unavailable");
@@ -50,15 +63,100 @@ test("production workspace exposes hosting and storage controls", async () => {
     assert.match(renderMonitor(example.id, { [example.id]: example.engine }), /Avg decode/);
     assert.doesNotMatch(renderMonitor("Basalt", { Basalt: {} }), /Avg decode/);
     assert.match(monitor, /Avg decode.*Prefill.*Avg first token/s);
-    assert.doesNotMatch(monitor, /Event log|private test line/);
+    assert.doesNotMatch(monitor, /Event log|private test line|No logs/);
     const view = (tab) => renderToStaticMarkup(createElement(Inventory, { data, tab, status: data.status }));
     const engines = view("engines");
-    assert.match(engines, /ninfer:local/);
-    assert.match(engines, /BASALT_SERVER/);
+    assert.match(engines, /Docker setup required.*ninfer_image.*ninfer_volume.*ninfer_helper_image/s);
+    assert.doesNotMatch(engines, /Manage Docker storage|INFERNIX_SERVER/);
+    const configured = renderToStaticMarkup(createElement(Inventory, {
+      tab: "engines", status: data.status,
+      data: { ...data, ninferDocker: { image: "team/server:v2", volume: "weights_2", helperImage: "tools:python" } },
+    }));
+    assert.match(configured, /team\/server:v2.*weights_2.*tools:python.*Manage Docker storage/s);
+    assert.doesNotMatch(engines, /Docker Models/);
+    const native = renderToStaticMarkup(createElement(Inventory, {
+      tab: "engines", data, status: data.status, current: { backend: "Basalt" },
+    }));
+    assert.match(native, /BASALT_SERVER/);
+    assert.doesNotMatch(native, /Manage Docker storage|Docker Models/);
+    assert.equal(native.split("Configure in Runtime").length, 2);
     const models = view("models");
     assert.equal(models.split("qwen3_8_27b.ninfer").length, 2);
-    assert.match(models, /NInfer volume/);
+    assert.doesNotMatch(models, /NInfer volume|Manage Docker storage|Docker Models/);
     assert.match(models, /Rescan files/);
+    assert.match(native, /Inference Host controls/);
+    assert.match(native, /Reference build .*Basalt 0\.10\.0/);
+    assert.doesNotMatch(native, /defaults to DFlash2/);
+    const missing = renderToStaticMarkup(createElement(Inventory, {
+      tab: "engines", data: { ...data, enginePaths: { INFERNIX_SERVER: { path: "missing.exe", exists: false } } },
+      status: data.status, current: { backend: "Infernix" },
+    }));
+    assert.match(missing, /Configured path missing/);
+    assert.match(missing, /VQ2 is absent/);
+    const legacy = renderToStaticMarkup(createElement(EnginePanel, {
+      data, runtime: { ...defaultRuntime(data, "Infernix"), kvType: "vq2" }, dockerNames: null,
+    }));
+    assert.match(legacy, /VQ2 is absent/);
+    assert.doesNotMatch(native, /Model defaults|Engine defaults|Context per session|Slots/);
+    const { engineCapabilities } = await server.ssrLoadModule("/src/Inventory.tsx");
+    const basalt = engineCapabilities("Basalt", data.capabilities.Basalt, pack);
+    assert.equal(basalt.evidence, "DFlash2 + MTP in pack");
+    assert.deepEqual(basalt.kv, ["INT8"]);
+    assert.deepEqual(basalt.methods, []);
+    const llama = data.capabilities["llama.cpp"];
+    const glimmer = { acceleration: "DFlash2", runtimeDefaults: { context: 131072 } };
+    const draft = engineCapabilities("llama.cpp", llama, glimmer);
+    assert.equal(draft.evidence, "DFlash2 · draft file found");
+    assert.equal(engineCapabilities("llama.cpp", llama, { acceleration: null }).evidence, null);
+    assert.equal(engineCapabilities("llama.cpp", llama, { acceleration: "FastMTP" }).variable, "FAST_MTP_SERVER");
+    for (const id of ["Basalt", "Infernix", "Strata", "NInfer", "llama.cpp"]) {
+      const info = engineCapabilities(id, data.capabilities[id]);
+      assert.ok(info.reference.source);
+      assert.equal(info.evidence, null);
+    }
+    for (const draftPresent of [true, false]) {
+      const pair = engineCapabilities("llama.cpp", llama, { acceleration: "FastMTP", draftPresent });
+      assert.match(pair.reference.source, /f280b2698/);
+      assert.match(pair.evidence, draftPresent ? /found/ : /missing/);
+    }
+    assert.equal(engineCapabilities("Basalt", data.capabilities.Basalt, pack).speculation, "Engine default");
+    const { default: docker } = await server.ssrLoadModule("/examples/engines/docker.json");
+    const container = engineCapabilities(docker.id, docker.engine);
+    assert.deepEqual(container.kv, []);
+    assert.equal(container.image, docker.engine.cli.docker.image);
+    const custom = engineCapabilities("Custom", { ...example.engine, kvTypes: ["fp8"],
+      specOptions: ["none","custom"], cli: { ...example.engine.cli, args: ["{kv}", "{spec}"] } });
+    assert.equal(custom.reference, undefined);
+    assert.deepEqual(custom.kv, ["FP8"]);
+    assert.deepEqual(custom.methods, ["custom"]);
+    const { describeFile } = await server.ssrLoadModule("/src/Inventory.tsx");
+    assert.deepEqual(describeFile("model-Q4_K_M.gguf", 2 ** 30), {
+      stem: "model-Q4_K_M", quant: "Q4_K_M", size: "1.00 GiB",
+    });
+    assert.equal(describeFile("Qwen4-35B.basalt").quant, undefined);
+    assert.equal(describeFile("strata-test.json", null).size, null);
+    const running = { ...data.status, phase: "ready", backend: "Basalt", model: pack.file };
+    for (const tab of ["models", "engines"]) {
+      const html = renderToStaticMarkup(createElement(Inventory, { data: local, tab, status: running }));
+      assert.equal(html.split("running-label").length, 2);
+    }
+    const { default: Help, guides } = await server.ssrLoadModule("/src/Help.tsx");
+    const { tabs } = await server.ssrLoadModule("/src/tabs.ts");
+    const help = renderToStaticMarkup(createElement(Help, { navigate() {} }));
+    assert.doesNotMatch(help, /Keep logs off|No logs/);
+    assert.match(help, /Search help.*Start a model.*Open Models/s);
+    assert.equal(new Set(guides.map(g => g.title)).size, guides.length);
+    for (const guide of guides) {
+      assert.ok(Object.hasOwn(tabs, guide.target));
+      assert.ok(guide.steps.length > 0 && help.includes(guide.title));
+    }
+    const { Sparkline } = await server.ssrLoadModule("/src/Performance.tsx");
+    const chart = unavailable => renderToStaticMarkup(createElement(Sparkline, {
+      label: "Power", unit: "W", values: [99, 0], live: true, unavailable,
+    }));
+    assert.match(chart(false), />0\.0<em>W/);
+    assert.doesNotMatch(chart(true), /99|0\.0<em>/);
+    assert.match(chart(true), /Sensor unavailable/);
   } finally {
     delete globalThis.window;
     await server.close();

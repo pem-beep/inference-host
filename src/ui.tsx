@@ -31,6 +31,7 @@ export function Field({
   children: ReactNode;
 }) {
   return (
+    // biome-ignore lint/a11y/noLabelWithoutControl: Each caller supplies its nested control through children.
     <label className="field">
       <span>
         {label}

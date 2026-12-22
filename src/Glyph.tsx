@@ -1,3 +1,16 @@
+// Static contour artwork. Independent of diagnostics polling.
+export const contours = (
+  <svg className="contours" aria-hidden="true" viewBox="0 0 600 200" preserveAspectRatio="none" fill="none">
+    {Array.from({ length: 39 }, (_, i) => {
+      const t = i / 38;
+      const a = 210 + 150 * t;
+      const y = 26 + 142 * t;
+      return <path key={y} stroke="currentColor" strokeWidth="1" opacity={0.24 + 0.54 * (1 - t)}
+        d={`M-20 ${113 + t * 90} C110 ${127 + t * 105} ${a - 95} ${y} ${a} ${y} S${a + 98} ${180 - 148 * t} 620 ${66 + t * 49}`} />;
+    })}
+  </svg>
+);
+
 const paths = {
   control: "M4 4h16v6H4z M4 14h16v6H4z M7 7h1m-1 10h1",
   engines: "M5 5h14v14H5z M9 9h6v6H9z M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3",

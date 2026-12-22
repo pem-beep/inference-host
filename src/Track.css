@@ -1,118 +1,39 @@
-.gpu {
-  display: grid;
-  gap: 14px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  padding: 16px;
+.track-head, .track-head h3 { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.track-head { justify-content: space-between; margin: 4px 0 0; }
+.track-head h3 { font-size: 18px; }
+.track-head svg { color: var(--accent); }
+.track-head span, .gpu-none, .track > .performance > p { color: var(--muted); font-size: 13px; }
+.track > .performance { margin: 0; gap: 14px; }
+.track .performance .track-readout { grid-template-columns: repeat(auto-fit,minmax(min(158px,100%),1fr)); }
+.track .track-readout, .track .plot, .track .gauge, .track .track-feed { border-radius: 13px; overflow: hidden; }
+.track .track-feed { overflow: auto; }
+.track .track-cell span, .track .plot-label, .track .gauge-label, .track .plot-empty {
+  text-transform: none; letter-spacing: 0; font: 500 13px "Segoe UI", sans-serif;
 }
-
-.gpu-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  border-bottom: 1px solid var(--line);
-  padding-bottom: 10px;
+.track .track-cell strong { white-space: normal; font-size: 18px; }
+.track .plot-line, .track .plot-dot.live { stroke: var(--accent); }
+.track .plot-area { fill: var(--accent); fill-opacity: .13; }
+.track .plot-head, .track .plot-foot { flex-wrap: wrap; gap: 6px 10px; }
+.track .plot-value { font-size: 20px; }
+.track .plot-value em { font-size: 12px; text-transform: none; letter-spacing: 0; }
+.gpu-charts { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 14px; }
+.gpu-charts .plot-body { height: 56px; }
+.gpu-charts .plot-line, .gpu-charts .plot-dot.live { stroke: var(--green); }
+.gpu-charts .plot-area { fill: var(--green); }
+.gpu-charts .plot-foot span:last-child { display: none; }
+.gpu-none { padding: 20px; }
+@media(max-width:1100px) {
+  .gpu-charts { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .track .track-readout { grid-template-columns: repeat(3,minmax(0,1fr)); }
 }
-
-.gpu-title {
-  font-size: 28px;
-  line-height: 1;
-  letter-spacing: -0.05em;
-  margin: 6px 0 0;
+@media(max-width:800px) {
+  .track .track-readout, .track .performance .track-readout { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .track .track-plots, .track .track-gauges { grid-template-columns: 1fr; }
 }
-
-.gpu-readout {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 1px;
-  border: 1px solid var(--line);
-  background: var(--line);
+@media(max-width:560px) {
+  .gpu-charts, .track .track-readout, .track .performance .track-readout { grid-template-columns: minmax(0,1fr); }
+  .track .performance .draft-acceptance { grid-column: auto; }
 }
-
-.gpu-readout .track-cell {
-  background: var(--surface);
-  padding: 10px 14px;
-}
-
-.gpu-readout .track-cell strong {
-  font-size: 16px;
-}
-
-.gpu-none {
-  display: grid;
-  place-items: center;
-  padding: 18px;
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-.gpu-histos {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 1px;
-  border: 1px solid var(--line);
-  background: var(--line);
-}
-
-.histo {
-  display: grid;
-  gap: 8px;
-  background: var(--surface);
-  padding: 10px 12px;
-}
-
-.histo-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.histo-head i {
-  font-style: normal;
-  font-size: 9px;
-  opacity: 0.7;
-}
-
-.histo-head strong {
-  font-size: 14px;
-  letter-spacing: 0;
-  color: var(--ink);
-}
-
-.histo-bars {
-  display: flex;
-  align-items: flex-end;
-  gap: 2px;
-  height: 44px;
-}
-
-.histo-bars span {
-  flex: 1;
-  min-height: 2px;
-  background: var(--muted);
-  opacity: 0.4;
-}
-
-.histo-bars span.last {
-  background: var(--ink);
-  opacity: 1;
-}
-
-.histo-foot {
-  display: flex;
-  justify-content: space-between;
-  font-size: 9px;
-  color: var(--muted);
-}
-
 .track-feed {
   max-height: 320px;
   overflow: auto;
@@ -156,7 +77,3 @@
 .track-line.req-done {
   color: #c9d4b8;
 }
-
-.track-head > div:first-child { min-width: 0; }
-.track-title { overflow-wrap: anywhere; font-family: var(--font-display); }
-.track-readout strong { overflow-wrap: anywhere; }

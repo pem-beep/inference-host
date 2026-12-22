@@ -100,11 +100,13 @@ pub fn discover(model_dir: &Path) -> Result<BTreeMap<String, Vec<ModelInfo>>, St
                 _ => None,
             };
             models.push(ModelInfo {
+                size_bytes: path.metadata().ok().map(|m| m.len()),
                 file: file.clone(),
                 id: stem.to_owned(),
                 label: if fast { format!("{file} [FastMTP]") } else { file.clone() },
                 backend: id.clone(),
                 acceleration,
+                draft_present: fast.then(|| model_dir.join(FAST_MTP_DRAFT).is_file()),
                 runtime_defaults: None,
             });
         }
@@ -115,10 +117,12 @@ pub fn discover(model_dir: &Path) -> Result<BTreeMap<String, Vec<ModelInfo>>, St
         let has_draft = model_dir.join(GLIMMER_DRAFT).is_file();
         let id = "Muse-Glimmer-1.5-30B";
         result.get_mut(LLAMA_CPP).unwrap().push(ModelInfo {
+            size_bytes: model_dir.join(GLIMMER_MODEL).metadata().ok().map(|m| m.len()),
             file: GLIMMER_MODEL.into(),
             id: id.into(),
             label: "Muse Glimmer 1.5 30B (Q4_K)".into(),
             backend: LLAMA_CPP.into(),
+            draft_present: Some(has_draft),
             acceleration: has_draft.then(|| "DFlash2".into()),
             runtime_defaults: Some(crate::domain::RuntimeSettings {
                 backend: LLAMA_CPP.into(),
@@ -153,6 +157,20 @@ pub fn is_fast_mtp_target(file: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fast_target_alone_does_not_prove_a_draft_exists() {
+        let dir = std::env::temp_dir().join(format!("fast-pair-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join(FAST_MTP_TARGET), []).unwrap();
+        let present = || discover(&dir).unwrap()[LLAMA_CPP][0].draft_present;
+        assert_eq!(present(), Some(false));
+        fs::write(dir.join(FAST_MTP_DRAFT), []).unwrap();
+        assert_eq!(present(), Some(true));
+        fs::remove_file(dir.join(FAST_MTP_TARGET)).unwrap();
+        fs::remove_file(dir.join(FAST_MTP_DRAFT)).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
 
     #[test]
     fn basalt_reports_only_declared_nonempty_drafters() {

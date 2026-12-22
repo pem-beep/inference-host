@@ -15,7 +15,7 @@ pub fn launch(paths: &AppPaths, preset: &Preset, quiet: bool) -> Result<LaunchPl
                 for file in ["engine/modelfile.py", "util/logbuf.py", "service_finish.py", "monitor.py"] {
                     let source = std::fs::read_to_string(root.join("serve").join(file)).unwrap_or_default();
                     if !source.contains("LLM_PANEL_NO_LOGS") {
-                        return Err("No logs requires the local Basalt patch. Run node scripts/patch-basalt.mjs <installation-directory>.".into());
+                        return Err("Your local logging policy requires a compatible Basalt installation. Startup cancelled.".into());
                     }
                 }
                 plan.args.extend(["--totals-file".into(), "off".into()]);
@@ -58,7 +58,10 @@ pub fn build(paths: &AppPaths, preset: &Preset) -> Result<LaunchPlan, String> {
     }
 
     match runtime.backend.as_str() {
-        NINFER => Ok(ninfer_plan(preset)),
+        NINFER => {
+            paths.ninfer.validate()?;
+            Ok(ninfer_plan(preset, &paths.ninfer))
+        }
         LLAMA_CPP => llama_plan(paths, preset),
         INFERNIX => infernix_plan(paths, preset),
         id => crate::engines::server_plan(id, &model, preset),
@@ -145,22 +148,21 @@ fn infernix_plan(paths: &AppPaths, preset: &Preset) -> Result<LaunchPlan, String
     })
 }
 
-fn ninfer_plan(preset: &Preset) -> LaunchPlan {
+fn ninfer_plan(preset: &Preset, docker: &crate::settings::NinferDocker) -> LaunchPlan {
     let runtime = &preset.runtime;
     let generation = &preset.generation;
     let mut args: Vec<String> = vec![
         "run".into(),
         "--pull=never".into(),
         "-d".into(),
-        "--name".into(),
-        "llm-control-ninfer".into(),
+        "--rm".into(),
         "--gpus".into(),
         "all".into(),
         "-p".into(),
         "127.0.0.1:8080:8080".into(),
         "-v".into(),
-        "ninfer-models:/models:ro".into(),
-        "ninfer:local".into(),
+        format!("{}:/models:ro", docker.volume),
+        docker.image.clone(),
         "ninfer-serve".into(),
         format!("/models/{}", runtime.model),
         "--host".into(),
@@ -334,9 +336,18 @@ mod tests {
     use super::*;
     use crate::domain::{GenerationSettings, RuntimeSettings};
 
+    fn test_docker() -> crate::settings::NinferDocker {
+        crate::settings::NinferDocker {
+            image: "team/server:v2".into(),
+            volume: "weights_2".into(),
+            helper_image: "tools:python".into(),
+        }
+    }
+
     fn paths_with_model(dir: &std::path::Path) -> AppPaths {
         std::fs::write(dir.join("qwen3_8_27b.ninfer"), b"").expect("create dummy model file");
         AppPaths {
+            ninfer: test_docker(),
             model_dir: dir.to_path_buf(),
             data_dir: dir.to_path_buf(),
             llama_server: dir.join("llama-server"),
@@ -639,13 +650,13 @@ mod tests {
         let restored: Preset = serde_json::from_value(old).unwrap();
         assert!(!restored.runtime.vision);
         assert!(!restored.runtime.embedding_host);
-        assert!(!ninfer_plan(&restored).args.contains(&"--vision".into()));
+        assert!(!ninfer_plan(&restored, &test_docker()).args.contains(&"--vision".into()));
         preset.runtime.vision = true;
         preset.runtime.embedding_host = true;
         let restored: Preset =
             serde_json::from_str(&serde_json::to_string(&preset).unwrap()).unwrap();
-        assert!(ninfer_plan(&restored).args.contains(&"--vision".into()));
-        assert!(ninfer_plan(&restored).args.contains(&"dflash2".into()));
+        assert!(ninfer_plan(&restored, &test_docker()).args.contains(&"--vision".into()));
+        assert!(ninfer_plan(&restored, &test_docker()).args.contains(&"dflash2".into()));
         assert!(restored.runtime.embedding_host);
     }
 
@@ -655,6 +666,14 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let paths = paths_with_model(&dir);
 
+        let mut missing = paths.clone();
+        missing.ninfer = Default::default();
+        assert!(build(&missing, &preset(32768, "dflash2")).err().unwrap().contains("ninfer_image"));
+        let plan = launch(&paths, &preset(32768, "dflash2"), true).unwrap();
+        assert!(plan.args.join(" ").contains("-v weights_2:/models:ro team/server:v2 ninfer-serve"));
+        assert!(plan.args.contains(&"--rm".into()));
+        assert!(!plan.args.contains(&"--name".into()));
+        assert!(plan.args.contains(&"--log-driver=none".into()));
         let args = build(&paths, &preset(32768, "dflash2"))
             .unwrap()
             .args

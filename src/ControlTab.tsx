@@ -24,6 +24,7 @@ export function ControlTab({
   return (
     <div className="control-layout">
       <ControlPanel
+        ninferConfigured={!!data.ninferDocker}
         capabilities={data.capabilities}
         status={status}
         runtime={runtime}

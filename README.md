@@ -1,73 +1,87 @@
-# Inference Host
+![Inference Host — Local inference on Windows](docs/images/banner.png)
 
-A Windows desktop host for local inference. Select a model and a compatible engine, inspect the command, start a server and monitor it from one place. Connect your preferred client to `http://127.0.0.1:8080/v1`. One server owns the endpoint at a time.
+<p align="center">
+  <a href="#quickstart"><strong>Quickstart</strong></a> ·
+  <a href="#engines">Engines</a> ·
+  <a href="#connect-a-client">Connect a client</a> ·
+  <a href="docs/README.md">Screenshots</a> ·
+  <a href="docs/ENGINES.md">Add an engine</a>
+</p>
 
-## First run
+**Switch inference engines without changing your client’s endpoint.** Run GGUF models with llama.cpp, switch to Basalt for Qwen4, and save a preset for each model and engine.
 
-1. Install a compatible engine and obtain its model files separately. For example, use llama-server with a GGUF file.
-2. Copy [settings.toml](settings.toml) to `settings.local.toml`. Set `model_dir` and the relevant executable path. Forward slashes work in Windows paths. Relative paths resolve beside the settings file. Keep the data folder writable.
-3. Launch the desktop app. In **Models**, choose the engine next to your file. In **Runtime**, review the context and cache settings, inspect the command under diagnostics and start the server.
-4. **Test endpoint** requests the model list. Send a generation request from your client to verify inference. **Monitor** shows GPU telemetry. With **No logs** enabled, managed engines with a configured metrics endpoint can still report token speed without sending log text to the dashboard.
+Inference Host runs on Windows. It manages one server at a time, with no fixed limit on library size. Your client connects directly to the active engine at `http://127.0.0.1:8080/v1`.
+
+[![Runtime showing Basalt, Qwen4-35B-A3B and four saved presets](docs/images/runtime.png)](docs/README.md#runtime)
+
+*Example coding preset for [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) on Basalt with 128K context and 16K output. [Full Runtime view →](docs/README.md#runtime)*
+
+## Quickstart
+
+This example uses [llama.cpp for Windows](https://github.com/ggml-org/llama.cpp/releases) and a GGUF model. Docker is optional.
+
+### 1. Build the app
+
+Install Git, Node.js 24 with npm, Rust with the MSVC toolchain, Visual Studio C++ Build Tools and WebView2. Run the following commands in PowerShell.
+
+```powershell
+git clone https://github.com/pem-beep/inference-host.git
+cd inference-host
+npm.cmd ci
+.\build.bat
+```
+
+### 2. Configure llama.cpp
+
+Copy [`settings.toml`](settings.toml) to `settings.local.toml` unless you already have a local copy. Edit these two entries in your local copy.
 
 ```toml
 model_dir = "models"
-data_dir = "data"
-llama_server = "bin/llama-server.exe"
+llama_server = "bin/llama.cpp/llama-server.exe"
 ```
 
-## Connect a coding client
+Extract llama.cpp into `bin/llama.cpp/` and place your GGUF file directly in `models/`, or use your existing paths. Relative paths resolve from the folder containing the settings file. The host scans only the top level of the model folder.
 
-With a server ready, open **Runtime → Connect client**. Pick **Any agent** to copy a JSON summary for a coding assistant. For a specific client, choose Pi, Hermes, OpenCode v1 or v2, Codex CLI, Continue or DeepSeek Harness. The dialog reads the model list on demand. Context and output limits come from the running preset when its alias matches. Select the right ID if the server lists multiple models.
+### 3. Start a model
 
-Review the snippet and merge only the indicated section. Keep unrelated providers and credentials. The value `local` is a placeholder for a keyless local endpoint. The dialog never writes a file. Existing opt-in updates for Pi, Hermes and DeepSeek operate separately. Verify the client with a short response and a tool call. Model discovery alone cannot establish protocol support.
+1. Run `.\run.bat`. In **Models**, select **llama.cpp** beside your file.
+2. In **Runtime**, start with one slot. Select **Start runtime** and wait for **Ready**.
+3. Select **Test endpoint** to check the model ID. Name the preset and select **Save current**.
 
-## Engine support
+## Connect a client
 
-| Runtime | Model source |
-| --- | --- |
-| Native llama.cpp, Infernix and Basalt | Top-level files in the configured folder |
-| Strata | Prepared configurations in `strata_dir` |
-| NInfer | Existing `ninfer:local` Docker image and `ninfer-models` volume with matching Windows filenames |
-| Additional native servers | A trusted local executable and a [JSON definition](examples/engines/example.json) |
-| Additional Docker servers | A trusted local image and a [JSON definition](examples/engines/docker.json) mounting one model file read-only |
+Open **Runtime → Connect client** and select the served model. Copy a snippet for Pi, Hermes, OpenCode or Continue, or choose **Any agent** for JSON connection details.
 
-To test an engine definition, run `npm.cmd run check:engines -- .\engines.local` from a development checkout. Omit the folder to exercise the shipped examples. The check needs no GPU, Docker daemon, server executable or downloaded model.
+[Merge the snippet into your client configuration](docs/README.md#connect-a-client) and send a short prompt. Check the model ID whenever you switch models.
 
-The desktop host reads reviewed JSON files from the absolute directory named by `LLM_ENGINE_DIR` at startup. Docker Desktop with WSL 2 is one way to run Linux containers. Direct WSL process supervision is outside this version. See [engine setup](docs/ENGINES.md) and [architecture](docs/ARCHITECTURE.md).
+## Engines
 
-## Development on Windows
+Use **Engines → Manage engines** to choose which engines appear. Hiding an engine preserves its presets and files.
 
-Use Node.js 24 with npm, Rust with the MSVC toolchain, Visual Studio C++ build tools and WebView2. Docker is optional for native hosting.
+| Engine | Files | Local settings |
+| --- | --- | --- |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | GGUF | `llama_server` |
+| [Basalt](https://github.com/jesdga95/basalt) | `.basalt` | `basalt_server` |
+| [Infernix](https://github.com/Wallawalla47/Infernix) | `.infernix`, `.ninfer` | `infernix_server` |
+| [Strata](https://github.com/Niko1221/Strata) | [Configs](docs/README.md#docker-and-strata) | `strata_dir` |
+| [NInfer](https://github.com/Neroued/ninfer) | `.ninfer` | [Docker setup](docs/README.md#docker-and-strata) |
 
-```powershell
-npm.cmd ci
-npm.cmd run check
-.\build.bat
-.\run.bat
-```
+[Check model compatibility](docs/COMPATIBILITY.md) or [add a compatible server with JSON](docs/ENGINES.md). Start with the [native](examples/engines/example.json) or [Docker](examples/engines/docker.json) example. No rebuild is required.
 
-Use `dev.bat` for Tauri development. The Vite browser preview uses sample data. The build helper discovers Cargo's release directory. Optional toolchain overrides belong in `scripts/env.local.ps1`. The launcher accepts an explicit executable path.
+## Monitoring
 
-The bundled fonts include [license notices](src/fonts/NOTICES.txt).
+[![Monitor showing live Basalt throughput, draft acceptance and NVIDIA GPU readings](docs/images/monitor.jpg)](docs/README.md#monitor)
 
-## Local data and integrations
+*Live measurements from local Qwen4 requests on Basalt. [How to read the charts →](docs/README.md#monitor)*
 
-Presets, logging preferences and process ownership live under `data_dir`. Environment variables take precedence over settings. The panel only updates Pi, Hermes or DeepSeek configuration when you supply a corresponding path. Leave those keys empty to disable the integrations. No logs controls panel logging and supported launch options. Check external clients and server-side logs separately.
+## Contributing
 
-See [AGENTS.md](AGENTS.md) for a step-by-step engine setup. Read [CONTRIBUTING.md](CONTRIBUTING.md) before changing the host. Keep local settings, models, credentials, personal logs and build output out of commits.
+[Contribution guide](CONTRIBUTING.md) · [Architecture](docs/ARCHITECTURE.md) · [Instructions for coding agents](AGENTS.md)
 
-## Strata
+Thank you to the inference engine developers who write kernels, support new model architectures and find ways to fit larger models into limited memory.
 
-Set `strata_dir` in `settings.local.toml` to a prepared Strata repository, or use
-the `STRATA_DIR` environment variable. The panel discovers its `strata-*.json`
-engine configurations. Select **Strata** and the prepared model / memory mode,
-then use **Start** and **Stop**. A full-RAM configuration keeps the whole expert
-arena in system RAM; a low-RAM configuration keeps the configured fallback.
+## License
 
-Strata serves one text request at a time on localhost port 8080. Context and KV
-precision are applied to a generated configuration under the panel's data
-directory; the original Strata configuration and model packs remain reusable.
-The native supervisor stops the server and its engine process together, and can
-reconnect after the panel is reopened. External clients use the same local API.
-Download and pack another quantization with Strata's compatibility instructions
-before adding its configuration; a GGUF download alone is not a prepared model.
+[![MIT license](https://img.shields.io/badge/license-MIT-f97336?style=flat-square)](LICENSE) &nbsp; Copyright © 2026 pem-beep
+
+Bundled fonts retain their [original licenses](src/fonts/NOTICES.txt). Engines and models are distributed separately under their own terms.

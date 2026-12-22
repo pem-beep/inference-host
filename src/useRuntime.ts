@@ -1,12 +1,11 @@
+import { activeBackend, initialHidden, visibleData } from "./ManageEngines";
 import { servedModels } from "./clientConfigs";
 import { useEffect, useRef, useState } from "react";
 import {
-  clearStaleNinfer,
   deletePreset,
   previewLaunch,
   refreshRuntime,
   savePreset,
-  setNoLogs,
   startRuntime,
   stopRuntime,
 } from "./api";
@@ -37,6 +36,7 @@ const initialStatus: RuntimeStatus = {
 };
 
 export function useRuntime() {
+  const [hidden, setHidden] = useState<string[]>([]);
   const [data, setData] = useState<BootstrapData | null>(null);
   const [runtime, setRuntime] = useState<RuntimeSettings | null>(null);
   const [generation, setGeneration] =
@@ -89,7 +89,9 @@ export function useRuntime() {
         const panel = await loadPanel();
         if (disposed) return;
         const currentStatus = liveStatus ?? panel.data.status;
-        const restored = settingsForStatus(panel.data, currentStatus);
+        const preference = initialHidden(panel.data);
+        const restored = settingsForStatus(visibleData(panel.data, preference, activeBackend(currentStatus)), currentStatus);
+        setHidden(preference);
         setData(panel.data);
         setStatus(currentStatus);
         muted.current = panel.data.noLogs;
@@ -231,21 +233,8 @@ export function useRuntime() {
       return next.message;
     });
 
-  const clearStale = () =>
-    runLifecycleAction(async () => {
-      await clearStaleNinfer();
-      return "Cleared the stopped NInfer container. You can start again.";
-    });
-
   const actions = {
     noLogs: data?.noLogs ?? false,
-    changeLogging: (enabled: boolean) => runLifecycleAction(async () => {
-      await setNoLogs(enabled);
-      muted.current = enabled;
-      clearLogs();
-      setData(current => current && { ...current, noLogs: enabled });
-      return enabled ? "Panel logs cleared." : "Logging enabled.";
-    }),
     busy: pendingActions > 0,
     save,
     remove,
@@ -256,11 +245,12 @@ export function useRuntime() {
     start,
     stop,
     reconnect,
-    clearStale,
   };
 
   return {
     data,
+    hidden,
+    setHidden,
     setData,
     runtime,
     setRuntime,

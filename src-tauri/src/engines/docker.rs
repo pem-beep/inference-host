@@ -12,17 +12,18 @@ pub struct Docker {
     gpu: bool,
 }
 
+pub(crate) fn validate_image(image: &str) -> Result<(), String> {
+    if !image.starts_with(|c: char| c.is_ascii_alphanumeric())
+        || !image.chars().all(|c| c.is_ascii_alphanumeric() || "._-/:@".contains(c))
+    {
+        return Err("Expected a local Docker image reference".into());
+    }
+    Ok(())
+}
+
 impl Docker {
     pub(super) fn validate(&self) -> Result<(), String> {
-        if !self.image.starts_with(|c: char| c.is_ascii_alphanumeric())
-            || !self
-                .image
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || "._-/:@".contains(c))
-        {
-            return Err("Expected a local Docker image reference".into());
-        }
-        Ok(())
+        validate_image(&self.image)
     }
 
     pub(super) fn plan(

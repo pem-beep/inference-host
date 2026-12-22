@@ -33,14 +33,6 @@
 .runtime-diagnostics summary { display: inline-flex; align-items: center; gap: 8px; list-style: none; vertical-align: middle; }
 .runtime-diagnostics[open] summary svg:last-child { transform: rotate(90deg); }
 .runtime-diagnostics p { margin-top: 18px; }
-.logging { display: flex; align-items: center; float: right; gap: 12px; flex-direction: row-reverse; }
-.log-hint { color: var(--muted); font-size: 12px; }
-.log-switch { display: flex; align-items: center; gap: 9px; font-size: 12px; font-weight: 600; cursor: pointer; }
-.log-switch input { appearance: none; position: relative; width: 31px; height: 18px; margin: 0; padding: 0; border-radius: 12px; border: 0; background: #515359; cursor: pointer; }
-.log-switch input::before { content:""; position:absolute; width: 12px; height: 12px; top: 3px; left: 3px; border-radius: 50%; background: white; transition: transform .16s; }
-.log-switch input:checked { background: var(--accent); }
-.log-switch input:checked::before { transform: translateX(13px); background: #251308; }
-
 .backend-grid { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; background: #0f1012; border: 1px solid var(--line); border-radius: 9px; }
 .backend-card { flex: 1 1 auto; border: 1px solid transparent; padding: 7px 10px; color: var(--muted); background: none; border-radius: 6px; font-size: 13px; overflow-wrap: anywhere; }
 .backend-card strong { font-weight: 550; }
@@ -96,7 +88,6 @@
   .contours { width: 35%; right: 20%; }
 }
 @media(max-width: 900px) {
-  .log-hint { display: none; }
   .runtime-overview { grid-template-columns: 1fr; gap: 18px; }
   .runtime-identity { max-width: 100%; }
   .primary-controls { display: flex; }

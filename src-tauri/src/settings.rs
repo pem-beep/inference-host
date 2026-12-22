@@ -3,8 +3,30 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[derive(Clone, Debug, Default, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NinferDocker {
+    pub image: String,
+    pub volume: String,
+    pub helper_image: String,
+}
+
+impl NinferDocker {
+    pub fn validate(&self) -> Result<(), String> {
+        use crate::engines::docker::validate_image;
+        if validate_image(&self.image).is_err() || validate_image(&self.helper_image).is_err()
+            || !self.volume.starts_with(|c: char| c.is_ascii_alphanumeric())
+            || !self.volume.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
+        {
+            return Err("Set ninfer_image, ninfer_volume and ninfer_helper_image in settings.local.toml and restart Inference Host. Use local image references and a named Docker volume.".into());
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone)]
 pub struct AppPaths {
+    pub ninfer: NinferDocker,
     pub model_dir: PathBuf,
     pub data_dir: PathBuf,
     pub llama_server: PathBuf,
@@ -19,6 +41,7 @@ pub struct AppPaths {
 
 #[derive(Default)]
 struct FileSettings {
+    ninfer: NinferDocker,
     servers: std::collections::BTreeMap<String, PathBuf>,
     model_dir: Option<PathBuf>,
     data_dir: Option<PathBuf>,
@@ -89,6 +112,7 @@ pub fn load() -> AppPaths {
         Some(home.join("data/llm-control-panel")),
     );
     AppPaths {
+        ninfer: file.ninfer,
         model_dir,
         data_dir: data_dir.clone(),
         llama_server: env_path("LLAMA_SERVER", file.llama_server, None),
@@ -144,6 +168,9 @@ fn parse(text: &str, out: &mut FileSettings, base: &Path) {
             out.servers.insert(key.to_ascii_uppercase(), path.clone());
         }
         match key {
+            "ninfer_image" => out.ninfer.image = value.into(),
+            "ninfer_volume" => out.ninfer.volume = value.into(),
+            "ninfer_helper_image" => out.ninfer.helper_image = value.into(),
             "model_dir" => out.model_dir = Some(path),
             "data_dir" => out.data_dir = Some(path),
             "llama_server" => out.llama_server = Some(path),
@@ -183,6 +210,25 @@ mod tests {
         assert_eq!(out.data_dir, Some(PathBuf::from("/opt/data/panel")));
         assert_eq!(out.llama_server, None);
         assert_eq!(out.pi_models, None);
+    }
+
+    #[test]
+    fn docker_references_are_not_paths_or_command_options() {
+        let mut file = FileSettings::default();
+        assert!(file.ninfer.validate().is_err());
+        parse(r#"ninfer_image = "registry:5000/team/server:v2"
+ninfer_volume = "weights_2"
+ninfer_helper_image = "tools:python""#, &mut file, Path::new("/opt"));
+        let mut config = file.ninfer;
+        config.validate().unwrap();
+        assert_eq!(config.image, "registry:5000/team/server:v2");
+        for value in ["", "-v", "foo:/host", "a,b", "../weights", "a b"] {
+            config.volume = value.into();
+            assert!(config.validate().is_err());
+        }
+        config.volume = "weights".into();
+        config.helper_image = "--privileged".into();
+        assert!(config.validate().is_err());
     }
 
     #[test]

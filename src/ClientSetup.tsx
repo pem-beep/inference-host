@@ -18,7 +18,6 @@ function SetupDialog({ status, onClose }: { status: RuntimeStatus; onClose: () =
   const [recipe, setRecipe] = useState(recipes[0]);
   const [ids, setIds] = useState<string[]>([]);
   const [selected, setSelected] = useState("");
-  const [attempt, retry] = useState(0);
   const [failed, setFailed] = useState(false);
   const preferred = status.preset?.runtime.modelId;
 
@@ -27,16 +26,16 @@ function SetupDialog({ status, onClose }: { status: RuntimeStatus; onClose: () =
   }, []);
 
   useEffect(() => {
+    if (failed) return;
     let active = true;
     setIds([]);
-    setFailed(false);
     servedModels().then(models => {
       if (!active) return;
       setIds(models);
       setSelected(preferred && models.includes(preferred) ? preferred : models[0]);
     }).catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
-  }, [attempt, preferred]);
+  }, [failed, preferred]);
 
   return <dialog ref={dialog} className="preset-dialog client-dialog" aria-labelledby="connect-title" onClose={onClose}>
     <div className="preset-dialog-header">
@@ -46,7 +45,7 @@ function SetupDialog({ status, onClose }: { status: RuntimeStatus; onClose: () =
     <p className="preset-dialog-intro">Copy a snippet or share the connection details with an agent. This dialog never writes files.</p>
     {failed ? <div className="runtime-actions">
       <p role="alert">Couldn’t verify a model at /v1/models. Check the local server and its browser access settings.</p>
-      <button type="button" onClick={() => { setFailed(false); retry(n => n + 1); }}>Retry</button>
+      <button type="button" onClick={() => setFailed(false)}>Retry</button>
     </div> : !ids.length ? <p role="status">Checking served models…</p> : <>
       <div className="field-grid">
         <label className="field"><span>Client</span>
@@ -69,7 +68,7 @@ function Snippet({ status, model, recipe }: {
   status: RuntimeStatus; model: string; recipe: typeof recipes[number];
 }) {
   const [feedback, setFeedback] = useState("");
-  let info;
+  let info: ReturnType<typeof connection>;
   try { info = connection(status, model); }
   catch (error) { return <p role="alert">{(error as Error).message}</p>; }
   const text = recipe.render(info);
@@ -84,6 +83,7 @@ function Snippet({ status, model, recipe }: {
   return <>
     <div className="client-preview">
       <code>{recipe.destination}</code>
+      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users need to scroll long configuration snippets. */}
       <pre tabIndex={0}>{text}</pre>
     </div>
     <p className="client-hint">{recipe.hint} {recipe.placeholderKey ? "The key “local” is a placeholder." : ""}</p>

@@ -15,14 +15,14 @@
 # Relative paths resolve beside the settings file. Use forward slashes.
 
 # Folder scanned for models: *.gguf for llama.cpp, *.ninfer for NInfer,
-# and *.ninfer or *.infernix for Infernix.
+# *.basalt for Basalt, and *.ninfer or *.infernix for Infernix.
 # Top level only, no subfolders.
 model_dir = "models"
 
 # Where presets and runtime state are stored.
 data_dir = "data/llm-control-panel"
 
-# Path to llama-server.exe. Leave empty if you only use NInfer.
+# Path to llama-server.exe. Leave empty if you do not use llama.cpp.
 llama_server = ""
 
 # Path to a llama-server.exe built with FastMTP support. Optional.
@@ -37,6 +37,12 @@ strata_dir = ""
 
 # Additional native servers use the lowercase cli.env key.
 basalt_server = ""
+
+# Optional NInfer Docker adapter. Use existing local resources only.
+# The helper image must provide python3 for model checks and storage operations.
+ninfer_image = ""
+ninfer_volume = ""
+ninfer_helper_image = ""
 
 # Optional client updates. Empty paths disable each integration.
 # Pi models.json to update after a successful start.

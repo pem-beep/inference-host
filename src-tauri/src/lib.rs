@@ -2,6 +2,7 @@ mod command_builder;
 mod docker_models;
 mod domain;
 mod engines;
+mod gpu;
 mod model_catalog;
 mod model_targets;
 mod performance;
@@ -57,7 +58,9 @@ async fn bootstrap(app: AppHandle, state: State<'_, AppState>) -> Result<Bootstr
         state.presets.save_all(&presets)?;
     }
     Ok(BootstrapData {
+        ninfer_docker: state.paths.ninfer.validate().ok().map(|_| state.paths.ninfer.clone()),
         engine_warnings: warnings,
+        engine_paths: engines::configured_paths(&state.paths),
         no_logs: state.runtime.no_logs().await,
         models,
         capabilities: engines::registry(),
@@ -92,11 +95,6 @@ async fn runtime_status(state: State<'_, AppState>) -> Result<RuntimeStatus, Str
 }
 
 #[tauri::command]
-async fn set_no_logs(enabled: bool, state: State<'_, AppState>) -> Result<(), String> {
-    state.runtime.set_no_logs(&state.paths.data_dir, enabled).await
-}
-
-#[tauri::command]
 async fn runtime_performance(state: State<'_, AppState>) -> Result<Option<performance::Sample>, String> {
     let status = state.runtime.status().await;
     if status.phase != "ready" { return Ok(None); }
@@ -108,10 +106,10 @@ async fn runtime_logs(state: State<'_, AppState>) -> Result<Vec<String>, String>
     Ok(state.runtime.logs().await)
 }
 
-/// One sample, requested only by the visible Live Track screen.
+/// One sample, requested only by the visible Monitor tab.
 #[tauri::command]
-async fn gpu_stats() -> Option<runtime::GpuStats> {
-    runtime::query_gpu().await
+async fn gpu_stats() -> Option<gpu::GpuStats> {
+    gpu::query().await
 }
 
 #[tauri::command]
@@ -132,14 +130,14 @@ async fn start_runtime(
         "Wait for the Docker model operation or runtime startup to finish".to_string()
     })?;
     if preset.runtime.backend == domain::NINFER {
-        docker_models::check_model(&preset.runtime.model).await?;
+        docker_models::check_model(&state.paths.ninfer, &preset.runtime.model).await?;
     }
     state.runtime.start(&state.paths, preset, app).await
 }
 
 #[tauri::command]
-async fn docker_model_list() -> Result<docker_models::Inventory, String> {
-    docker_models::list().await
+async fn docker_model_list(state: State<'_, AppState>) -> Result<docker_models::Inventory, String> {
+    docker_models::list(&state.paths.ninfer).await
 }
 
 #[tauri::command]
@@ -152,7 +150,7 @@ async fn storage_idle(state: &AppState, app: AppHandle) -> Result<(), String> {
     if !matches!(status.phase.as_str(), "stopped" | "failed") {
         return Err("Stop inference in Control before changing Docker models".into());
     }
-    docker_models::ensure_idle().await
+    docker_models::ensure_idle(&state.paths.ninfer).await
 }
 
 #[tauri::command]
@@ -165,7 +163,7 @@ async fn docker_model_add(
         .try_lock()
         .map_err(|_| "Another model operation or runtime startup is in progress".to_string())?;
     storage_idle(&state, app.clone()).await?;
-    docker_models::add(&source, &state.paths.model_dir, app).await
+    docker_models::add(&state.paths.ninfer, &source, &state.paths.model_dir, app).await
 }
 
 #[tauri::command]
@@ -178,17 +176,12 @@ async fn docker_model_remove(
         .try_lock()
         .map_err(|_| "Another model operation or runtime startup is in progress".to_string())?;
     storage_idle(&state, app.clone()).await?;
-    docker_models::remove(model, app).await
+    docker_models::remove(&state.paths.ninfer, model, app).await
 }
 
 #[tauri::command]
 async fn stop_runtime(app: AppHandle, state: State<'_, AppState>) -> Result<RuntimeStatus, String> {
     state.runtime.stop(&state.paths, app).await
-}
-
-#[tauri::command]
-async fn clear_stale_ninfer(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
-    state.runtime.clear_stale_ninfer(app).await
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -214,12 +207,10 @@ pub fn run() {
             runtime_status,
             runtime_performance,
             runtime_logs,
-            set_no_logs,
             gpu_stats,
             refresh_runtime,
             start_runtime,
             stop_runtime,
-            clear_stale_ninfer
         ])
         .run(tauri::generate_context!())
         .expect("failed to run LLM Control");

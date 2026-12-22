@@ -18,7 +18,7 @@ const listing = check
   ? git("ls-files", "-z", "--cached", "--others", "--exclude-standard")
   : git("ls-tree", "-r", "--name-only", "-z", tree);
 const tracked = new Set(listing.toString().split("\0").filter(Boolean));
-const blocked = /(?:^|\/)(?:AGENTS\.local|engines\.local\/|presets\.json$|runtime\.json$|no-logs$|\.local-build-path|\.env|settings\.local|env\.local|\.git\/|\.pi-lens|models\/|data\/)|\.(?:local\.toml|local\.json|pem|key|exe|dll|log|gguf|ninfer|infernix|basalt|safetensors)$/i;
+const blocked = /(?:^|\/)(?:docs\/local\/|AGENTS\.local|engines\.local\/|presets\.json$|runtime\.json$|no-logs$|\.local-build-path|\.env|settings\.local|env\.local|\.git\/|\.pi-lens|models\/|data\/)|\.(?:local\.toml|local\.json|pem|key|exe|dll|log|gguf|ninfer|infernix|basalt|safetensors)$/i;
 for (const path of files) {
   if (!tracked.has(path) || (check && !lstatSync(path).isFile()) || blocked.test(path) || !/^[a-zA-Z0-9._/-]+$/.test(path)) {
     throw Error("Missing or disallowed source entry: " + path);
@@ -27,6 +27,13 @@ for (const path of files) {
 if (check) {
   const extra = [...tracked].filter(path => !files.includes(path));
   if (extra.length) throw Error("Review files outside the source manifest\n" + extra.join("\n"));
+}
+// Public examples should work regardless of the drive used for the checkout.
+for (const path of files.filter(name => name.endsWith(".md") || name === "scripts/env.example.ps1")) {
+  const text = (check ? readFileSync(path) : git("show", tree + ":" + path)).toString();
+  if (/\b[A-Za-z]:[\\/]/.test(text)) {
+    throw Error("Use repository-relative paths in public examples: " + path);
+  }
 }
 // Machine paths can look innocuous enough to pass a generic secret scanner.
 const settings = (check ? readFileSync("settings.toml") : git("show", tree + ":settings.toml")).toString();

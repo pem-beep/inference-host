@@ -3,6 +3,7 @@ export const tabs = {
   engines: "Engines",
   models: "Models",
   track: "Monitor",
+  help: "Help",
 } as const;
 
 export type Tab = keyof typeof tabs;

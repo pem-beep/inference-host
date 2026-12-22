@@ -1,0 +1,74 @@
+# Inference Host guide
+
+[Quickstart](../README.md#quickstart) · [Engine setup](ENGINES.md) · [Compatibility notes](COMPATIBILITY.md) · [Architecture](ARCHITECTURE.md)
+
+[Runtime](#runtime) · [Engines](#engines) · [Models](#models) · [Connect a client](#connect-a-client) · [Monitor](#monitor) · [Help](#help)
+
+The screenshots use an example library of 31 files across five engines. Filenames, sizes and presets are illustrative. Monitor shows live measurements from a local Basalt session. Check [engine compatibility](COMPATIBILITY.md) before choosing a model.
+
+## Runtime
+
+The top panel shows the running server. The editor below holds the settings for your next launch. Use **Runtime diagnostics → Inspect command** to review what the host will send before starting.
+
+In this example, the Coding preset gives Basalt a 128K context and a 16K output limit. The pack includes DFlash2 and MTP. **Engine default** means Basalt chooses the drafter.
+
+![Full Runtime page showing the running model, engine settings, saved presets and generation controls](images/runtime-full.png)
+
+## Engines
+
+Select an engine, then choose a matching file. **Inference Host controls** lists the settings the host can send. **Reference build** describes a particular engine version. Expand **Setup and launch options** to check a path or argument template.
+
+![Basalt details showing INT8, engine-managed speculation and two draft components in the selected file](images/engines.png)
+
+### Docker and Strata
+
+- **NInfer** is hidden on first use unless a saved NInfer preset exists. Enable it under **Manage engines**. In `settings.local.toml`, set `ninfer_image` to your local server image, `ninfer_volume` to an existing named volume and `ninfer_helper_image` to a trusted local image with Python 3. Restart the app. Use **Manage Docker storage** to check that filenames match the Windows discovery files. The host does not pull images or provision storage.
+- **Other Docker engines** can use a [single-file, read-only mount](ENGINES.md#docker-servers). Docker Desktop can use WSL 2. The host does not launch processes directly in a WSL distribution.
+- **Strata** needs a prepared repository with its Python environment, engine, packs and configurations. Set `strata_dir` and choose the memory mode in Runtime. The host writes a generated configuration under `data_dir` and preserves the source configuration. This adapter serves one text request at a time.
+
+## Models
+
+Search by filename or engine. Here, **Qwen** matches 13 of 31 files. Each file appears once, even when both NInfer and Infernix recognize it. Select an engine beside a file to open Runtime without starting a server. After adding files, select **Rescan files**.
+
+![Qwen search results with all five engines, shared NInfer and Infernix files, and the running Basalt pack](images/models.png)
+
+## Connect a client
+
+Once the server is ready, open **Runtime → Connect client**. The dialog reads the model IDs from `/v1/models` and includes context and output limits when it can match the running preset. You can check the served IDs directly in PowerShell.
+
+```powershell
+(Invoke-RestMethod http://127.0.0.1:8080/v1/models).data.id
+```
+
+<p align="center">
+  <img src="images/connect.png" width="620" alt="Any agent connection details with the local endpoint, served model ID and token limits" />
+</p>
+
+| Client | Where to merge the snippet |
+| --- | --- |
+| Pi | Add the provider to `~/.pi/agent/models.json`. Select Inference Host with `/model`. |
+| Hermes | Add the provider under `providers` in `~/.hermes/config.yaml`. |
+| OpenCode | Choose the recipe for your version. v1 uses `provider` and v2 uses `providers`. |
+| Continue | Add the entry to `models` in `~/.continue/config.yaml`. |
+| DeepSeek Harness | Merge the local provider fragment into the existing Cordis configuration. |
+| Any agent | Use the JSON values to configure an OpenAI-compatible endpoint. |
+
+The `local` key in some examples is a placeholder for a keyless server. Keep your other providers. To prevent automatic file updates after startup, leave `pi_models`, `hermes_config` and `deepseek_config` empty in the [settings file](../settings.toml).
+
+## Monitor
+
+Open **Monitor** while a client is generating a response. Supported engines report token throughput, cache hits and time to first token. On supported NVIDIA systems, the GPU section shows memory use, utilization, temperature and power.
+
+**Avg decode** divides the session’s generated tokens by the time Basalt spent decoding. **Decode** shows the latest rate reported by the engine. The graph’s average includes idle samples. To measure throughput from the client’s perspective, divide the total output tokens by elapsed time across requests, including prompt processing.
+
+Monitor reads numeric counters from Basalt and GPU samples from NVML. The draft acceptance rate shows how many proposals the server accepted. It cannot identify the drafter.
+
+![Monitor showing live Basalt throughput, draft acceptance and GPU readings](images/monitor.jpg)
+
+*Basalt served a local Qwen4 pack under the alias `Qwen4-35B-A3B`. The charts show a series of synthetic coding requests. Results vary with the model build, hardware and workload.*
+
+## Help
+
+Search for a task or symptom. Each guide links back to the relevant page. Start with **Find missing files** if a model is absent or **Fix a failed launch** if a server exits before it becomes ready.
+
+![Help showing the Start a model guide and a shortcut to Models](images/help.png)

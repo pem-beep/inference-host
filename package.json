@@ -1,6 +1,7 @@
 {
   "name": "llm-control-panel",
   "private": true,
+  "license": "MIT",
   "version": "0.1.0",
   "type": "module",
   "scripts": {
@@ -11,7 +12,7 @@
     "release:notes": "node scripts/commits.mjs notes",
     "test": "node --test scripts/commits.test.mjs scripts/gpu-polling.test.mjs tests/basalt.test.mjs tests/client-configs.test.mjs tests/engines.test.mjs tests/workspace.test.mjs",
     "check:engines": "node scripts/check-engines.mjs",
-    "check": "npm test && tsc --noEmit && cargo test --locked --manifest-path src-tauri/Cargo.toml --lib && npm run check:engines",
+    "check": "npm test && npm run build && cargo test --locked --manifest-path src-tauri/Cargo.toml --lib && npm run check:engines",
     "build": "tsc && vite build",
     "format": "biome format --write src",
     "format:check": "biome format src",
