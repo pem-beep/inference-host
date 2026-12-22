@@ -61,7 +61,7 @@ def publish(source, destination):
     source.unlink()
 
 
-def main(args, models=Path('/models'), source=Path('/source/artifact'), windows=Path('/windows')):
+def main(args, models=Path('/models'), source=Path('/source/artifact'), host=Path('/host-models')):
     action = args[0]
     if action == 'list':
         rows = []
@@ -85,7 +85,7 @@ def main(args, models=Path('/models'), source=Path('/source/artifact'), windows=
         return
     if action != 'add':
         raise ValueError('Unknown action')
-    local = model_path(windows, args[1])
+    local = model_path(host, args[1])
     partial = target.with_name(target.name + '.copying')
     local_partial = local.with_name(local.name + '.copying')
     for path in (target, partial, local_partial):
@@ -94,16 +94,16 @@ def main(args, models=Path('/models'), source=Path('/source/artifact'), windows=
     if not source.is_file() or source.stat().st_size == 0:
         raise ValueError('Select a nonempty .ninfer artifact')
     if os.path.lexists(local) and not regular(local):
-        raise ValueError('Windows destination must be a regular file')
+        raise ValueError('Host destination must be a regular file')
     # Failed operations retain partial files for inspection, never launch them.
     expected = digest(source, 'Reading source SHA-256')
     if local.exists():
-        if digest(local, 'Verifying Windows copy') != expected:
-            raise ValueError('A different Windows model already uses that filename')
+        if digest(local, 'Verifying local copy') != expected:
+            raise ValueError('A different local model already uses that filename')
     else:
-        copy_file(source, local_partial, 'Copying to Windows model folder')
-        if digest(local_partial, 'Verifying Windows copy') != expected:
-            raise ValueError('Windows copy verification failed')
+        copy_file(source, local_partial, 'Copying to local model folder')
+        if digest(local_partial, 'Verifying local copy') != expected:
+            raise ValueError('Local copy verification failed')
         publish(local_partial, local)
     copy_file(source, partial, 'Copying to Docker')
     if digest(partial, 'Verifying Docker SHA-256') != expected:

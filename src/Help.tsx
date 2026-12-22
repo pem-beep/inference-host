@@ -62,7 +62,7 @@ export const guides: Guide[] = [
       ["Check the file format", "Use GGUF for llama.cpp and a Basalt pack for Basalt. Keep all Infernix shards together. Strata reads prepared configurations in strata_dir."],
       ["Refresh the catalog", "Select Rescan files after adding a model. Restart after editing settings files by hand. For NInfer, enable it in Manage engines first. Complete the Docker setup under NInfer, then choose Manage Docker storage to check for a matching filename."],
     ],
-    tip: "NInfer runs from its Docker volume. Seeing a matching Windows file alone does not confirm that the volume contains the model.",
+    tip: "NInfer runs from its Docker volume. Seeing a matching local file alone does not confirm that the volume contains the model.",
   },
   {
     title: "Fix a failed launch", icon: "refresh", target: "engines",
@@ -79,8 +79,8 @@ export const guides: Guide[] = [
     intro: "Register a trusted command-line server or Docker image using a local JSON definition.",
     steps: [
       ["Choose a template", "In a source checkout, copy the native or Docker example from examples/engines into engines.local. Assign a unique ID and check every argument."],
-      ["Validate the definition", "In PowerShell at the project root, point the host at your folder and run the check. It builds a launch plan without starting a model.", '$env:LLM_ENGINE_DIR = (Resolve-Path .\\engines.local).Path\nnpm.cmd run check:engines -- $env:LLM_ENGINE_DIR'],
-      ["Load the engine", "After validation succeeds, start run.bat from that shell. Check Engines, inspect the resolved command and test a response with a compatible model."],
+      ["Validate the definition", "Run the check in the project root. It builds a launch plan without starting a model.", 'npm run check:engines -- ./engines.local'],
+      ["Load the engine", "Set LLM_ENGINE_DIR to the absolute path of your definitions folder and restart Inference Host from that shell. Check Engines, inspect the resolved command and test a response with a compatible model."],
     ],
     tip: "Treat definitions like executable scripts. Keep the ID stable so existing presets continue to work.",
   },

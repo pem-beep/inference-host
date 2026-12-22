@@ -55,16 +55,21 @@ struct FileSettings {
     deepseek_config: Option<PathBuf>,
 }
 
+#[cfg(target_os = "linux")]
+pub(crate) fn linux_config() -> Option<PathBuf> {
+    dirs::config_dir().map(|base| base.join("inference-host/settings.local.toml"))
+}
+
 /// Machine settings. Precedence, highest first:
 ///
 /// 1. Environment variables: LLM_MODEL_DIR, LLM_CONTROL_DATA_DIR,
 ///    LLAMA_SERVER, FAST_MTP_SERVER, INFERNIX_SERVER, PI_MODELS_FILE, HERMES_CONFIG_FILE,
 ///    DEEPSEEK_CONFIG_FILE, and engine-specific *_SERVER variables.
 ///    LLM_CONTROL_SETTINGS names an explicit settings file.
-/// 2. settings.local.toml (personal, gitignored)
+/// 2. settings.local.toml (Linux uses the user config directory by default)
 /// 3. settings.toml (committed, neutral defaults)
 ///
-/// Look only in the working directory and beside the executable. A parent
+/// Windows looks in the working directory and beside the executable. A parent
 /// directory must never implicitly select an engine or client settings.
 /// Relative values resolve against the directory of the settings file that
 /// provided them. Only `key = "value"` string lines are parsed; comments (#)
@@ -74,6 +79,9 @@ fn read_settings() -> FileSettings {
 
     let names: Vec<String> = match env::var("LLM_CONTROL_SETTINGS") {
         Ok(explicit) => vec![explicit],
+        #[cfg(target_os = "linux")]
+        Err(_) => linux_config().and_then(|p| p.into_os_string().into_string().ok()).into_iter().collect(),
+        #[cfg(not(target_os = "linux"))]
         Err(_) => vec!["settings.toml".into(), "settings.local.toml".into()],
     };
     for name in &names {
@@ -103,16 +111,20 @@ impl AppPaths {
 
 pub fn load() -> AppPaths {
     let file = read_settings();
+    #[cfg(not(target_os = "linux"))]
     let home = env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(Path::to_owned))
         .unwrap_or_default();
-    let model_dir = env_path("LLM_MODEL_DIR", file.model_dir, Some(home.join("models")));
-    let data_dir = env_path(
-        "LLM_CONTROL_DATA_DIR",
-        file.data_dir,
-        Some(home.join("data/llm-control-panel")),
-    );
+    #[cfg(not(target_os = "linux"))]
+    let (models, data) = (home.join("models"), home.join("data/llm-control-panel"));
+    #[cfg(target_os = "linux")]
+    let (models, data) = {
+        let data = dirs::data_local_dir().unwrap_or_default().join("inference-host");
+        (data.join("models"), data)
+    };
+    let model_dir = env_path("LLM_MODEL_DIR", file.model_dir, Some(models));
+    let data_dir = env_path("LLM_CONTROL_DATA_DIR", file.data_dir, Some(data));
     AppPaths {
         servers: file.servers,
         ninfer: file.ninfer,
@@ -248,8 +260,9 @@ ninfer_helper_image = "tools:python""#, &mut file, Path::new("/opt"));
     #[test]
     fn absolute_paths_are_not_rebased() {
         let mut out = FileSettings::default();
-        parse("model_dir = \"D:/Models\"\n", &mut out, Path::new("/opt"));
-        assert_eq!(out.model_dir, Some(PathBuf::from("D:/Models")));
+        let path = if cfg!(windows) { "D:/Models" } else { "/opt/models" };
+        parse(&format!("model_dir = '{path}'"), &mut out, Path::new("/other"));
+        assert_eq!(out.model_dir, Some(PathBuf::from(path)));
     }
 
     #[test]

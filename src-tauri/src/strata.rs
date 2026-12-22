@@ -128,7 +128,7 @@ pub fn plan(paths: &AppPaths, preset: &Preset) -> Result<LaunchPlan, String> {
         return Err("Strata model ID does not match the selected configuration; select the configuration again".into());
     }
     let py = python(&paths.strata_dir);
-    if !py.is_file() {
+    if !crate::platform::valid_executable(&py) {
         return Err(format!(
             "Strata Python environment is missing: {}",
             py.display()
@@ -142,7 +142,7 @@ pub fn plan(paths: &AppPaths, preset: &Preset) -> Result<LaunchPlan, String> {
     for key in ["exe", "tokenizer"] {
         let value = cfg[key].as_str().unwrap();
         let path = cwd.join(value);
-        let present = if key == "exe" { path.is_file() } else { path.exists() };
+        let present = if key == "exe" { crate::platform::valid_executable(&path) } else { path.exists() };
         if value.trim().is_empty() || !present {
             return Err(format!(
                 "Strata {key} is missing: {}",
@@ -217,6 +217,7 @@ pub fn prepare(paths: &AppPaths, preset: &Preset) -> Result<(), String> {
     cfg["cors_origins"] = json!([
         "http://tauri.localhost",
         "https://tauri.localhost",
+        "tauri://localhost",
         "http://localhost:1420"
     ]);
     cfg["trusted_origins"] = cfg["cors_origins"].clone();
@@ -314,15 +315,11 @@ mod live_tests {
     impl Drop for Server {
         fn drop(&mut self) {
             if self.0.try_wait().ok().flatten().is_none() {
-                let mut command = Command::new("taskkill");
-                #[cfg(windows)]
-                {
-                    use std::os::windows::process::CommandExt;
-                    command.creation_flags(0x08000000);
+                if let Ok(process) = crate::platform::NativeProcess::capture(self.0.id(), String::new()) {
+                    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+                    let _ = rt.block_on(process.stop());
                 }
-                let _ = command
-                    .args(["/PID", &self.0.id().to_string(), "/T", "/F"])
-                    .output();
+                let _ = self.0.kill();
                 let _ = self.0.wait();
             }
         }
@@ -360,6 +357,8 @@ mod live_tests {
         let plan = crate::command_builder::build(&paths, &preset).unwrap();
         prepare(&paths, &preset).unwrap();
         let mut command = Command::new(&plan.program);
+        #[cfg(target_os = "linux")]
+        std::os::unix::process::CommandExt::process_group(&mut command, 0);
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -411,8 +410,8 @@ mod live_tests {
             .enable_all()
             .build()
             .unwrap();
-        rt.block_on(crate::runtime::stop_native(server.0.id()))
-            .unwrap();
+        let owner = crate::platform::NativeProcess::capture(server.0.id(), plan.program).unwrap();
+        rt.block_on(owner.stop()).unwrap();
         server.0.wait().unwrap();
         for _ in 0..20 {
             if TcpStream::connect("127.0.0.1:8080").is_err() {

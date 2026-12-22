@@ -60,6 +60,7 @@
   "src-tauri/src/model_catalog.rs",
   "src-tauri/src/model_targets.rs",
   "src-tauri/src/performance.rs",
+  "src-tauri/src/platform.rs",
   "src-tauri/src/preset_store.rs",
   "src-tauri/src/runtime.rs",
   "src-tauri/src/settings.rs",

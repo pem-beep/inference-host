@@ -16,7 +16,7 @@ assert.ok(files.length, "No engine JSON files in " + directory);
 const work = mkdtempSync(join(tmpdir(), "inference host check-"));
 try {
   const server = join(work, "fake.exe");
-  writeFileSync(server, "");
+  writeFileSync(server, "", { mode: 0o700 });
   const env = {
     ...process.env,
     INFERENCE_HOST_FIXTURE: work,

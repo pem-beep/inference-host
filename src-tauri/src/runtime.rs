@@ -19,6 +19,7 @@ use tokio::{
 
 use crate::{
     command_builder,
+    platform::NativeProcess,
     domain::{LaunchPlan, Preset, RuntimeStatus, STRATA},
     model_targets,
     settings::AppPaths,
@@ -38,16 +39,10 @@ fn now_iso() -> String {
 #[derive(Default)]
 struct RuntimeInner {
     status: RuntimeStatus,
-    owned: Option<OwnedRuntime>,
+    owned: Option<SavedOwner>,
     logs: VecDeque<String>,
     no_logs: bool,
     generation: u64,
-}
-
-#[derive(Clone)]
-enum OwnedRuntime {
-    Native { pid: u32 },
-    Docker { container: String },
 }
 
 #[derive(Deserialize, Serialize)]
@@ -61,7 +56,7 @@ struct SavedRuntime {
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 enum SavedOwner {
-    Native { pid: u32, program: String },
+    Native(NativeProcess),
     #[serde(alias = "nInfer")]
     Docker { container: String },
 }
@@ -106,7 +101,7 @@ impl RuntimeSupervisor {
 
         if let Some(saved) = read_saved(&paths.runtime_state)? {
             let restored = match &saved.owner {
-                SavedOwner::Native { pid, program } => process_matches(*pid, program).await,
+                SavedOwner::Native(process) => process.matches().await,
                 SavedOwner::Docker { container } => container_running(container).await,
             };
             if restored {
@@ -128,12 +123,7 @@ impl RuntimeSupervisor {
                         // preset is only attributable from now on.
                         started_at: ready.then(now_iso),
                     };
-                    inner.owned = Some(match &saved.owner {
-                        SavedOwner::Native { pid, .. } => OwnedRuntime::Native { pid: *pid },
-                        SavedOwner::Docker { container } => OwnedRuntime::Docker {
-                            container: container.clone(),
-                        },
-                    });
+                    inner.owned = Some(saved.owner.clone());
                     inner.generation
                 };
                 if let SavedOwner::Docker { container } = &saved.owner {
@@ -344,8 +334,8 @@ impl RuntimeSupervisor {
         self.emit_status(&app).await;
 
         let result = match owned {
-            OwnedRuntime::Native { pid } => stop_native(pid).await,
-            OwnedRuntime::Docker { container } => remove_container(&container).await,
+            SavedOwner::Native(process) => process.stop().await,
+            SavedOwner::Docker { container } => remove_container(&container).await,
         };
 
         let mut inner = self.inner.lock().await;
@@ -378,6 +368,7 @@ impl RuntimeSupervisor {
         quiet: bool,
     ) -> Result<SavedOwner, String> {
         let mut command = hidden_command(&plan.program);
+        crate::platform::configure_native(&mut command);
         if let Some(dir) = &plan.working_dir {
             command.current_dir(dir);
         }
@@ -393,21 +384,25 @@ impl RuntimeSupervisor {
         let pid = child
             .id()
             .ok_or_else(|| "The server started without a process ID".to_owned())?;
+        let process = match NativeProcess::capture(pid, plan.program) {
+            Ok(process) => process,
+            Err(error) => {
+                let _ = child.kill().await;
+                return Err(error);
+            }
+        };
         self.attach_output(&mut child, app.clone());
         {
             let mut inner = self.inner.lock().await;
             if inner.generation != generation {
                 drop(inner);
-                let _ = child.kill().await;
+                let _ = process.stop().await;
                 return Err("Start was cancelled".into());
             }
-            inner.owned = Some(OwnedRuntime::Native { pid });
+            inner.owned = Some(SavedOwner::Native(process.clone()));
         }
         self.watch_child(child, generation, app, state_path);
-        Ok(SavedOwner::Native {
-            pid,
-            program: plan.program,
-        })
+        Ok(SavedOwner::Native(process))
     }
 
     async fn start_docker(
@@ -438,12 +433,9 @@ impl RuntimeSupervisor {
             let _ = remove_container(&container).await;
             return Err("Start was cancelled".into());
         }
-        inner.owned = Some(OwnedRuntime::Docker {
-            container: container.clone(),
-        });
-        Ok(SavedOwner::Docker {
-            container,
-        })
+        let owner = SavedOwner::Docker { container };
+        inner.owned = Some(owner.clone());
+        Ok(owner)
     }
 
     async fn follow_container_logs(&self, container: &str, tail: &str, app: AppHandle) {
@@ -519,7 +511,7 @@ impl RuntimeSupervisor {
             loop {
                 sleep(Duration::from_secs(5)).await;
                 let alive = match &saved.owner {
-                    SavedOwner::Native { pid, program } => process_matches(*pid, program).await,
+                    SavedOwner::Native(process) => process.matches().await,
                     SavedOwner::Docker { container } => container_running(container).await,
                 };
                 let mut inner = supervisor.inner.lock().await;
@@ -664,6 +656,15 @@ impl RuntimeSupervisor {
 mod ownership_tests {
     use super::*;
     #[test]
+    fn windows_native_state_preserves_the_flat_wire_format() {
+        let legacy = r#"{"kind":"native","pid":42,"program":"server.exe"}"#;
+        let saved: SavedOwner = serde_json::from_str(legacy).unwrap();
+        let json = serde_json::to_value(saved).unwrap();
+        assert_eq!(json["pid"], 42);
+        assert_eq!(json["program"], "server.exe");
+    }
+
+    #[test]
     fn previous_ninfer_owner_can_reconnect() {
         let legacy = r#"{"kind":"nInfer","container":"legacy-test-container"}"#;
         let owner: SavedOwner = serde_json::from_str(legacy).unwrap();
@@ -671,11 +672,15 @@ mod ownership_tests {
     }
 }
 
-fn hidden_command(program: impl AsRef<std::ffi::OsStr>) -> Command {
-    let mut command = Command::new(program);
+pub(crate) fn hidden_command(program: impl AsRef<std::ffi::OsStr>) -> Command {
     #[cfg(windows)]
-    command.creation_flags(0x08000000);
-    command
+    {
+        let mut command = Command::new(program);
+        command.creation_flags(0x08000000);
+        command
+    }
+    #[cfg(not(windows))]
+    Command::new(program)
 }
 
 async fn remove_container(container: &str) -> Result<(), String> {
@@ -734,30 +739,6 @@ async fn port_ready() -> bool {
     )
 }
 
-async fn process_matches(pid: u32, program: &str) -> bool {
-    let expected = Path::new(program)
-        .file_name()
-        .and_then(|value| value.to_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    if expected.is_empty() {
-        return false;
-    }
-    let filter = format!("PID eq {pid}");
-    let Ok(output) = hidden_command("tasklist")
-        .args(["/fi", filter.as_str(), "/fo", "csv", "/nh"])
-        .output()
-        .await
-    else {
-        return false;
-    };
-    if !output.status.success() {
-        return false;
-    }
-    let stdout = String::from_utf8_lossy(&output.stdout).to_ascii_lowercase();
-    stdout.contains(&format!("\"{expected}\"")) && stdout.contains(&format!("\"{pid}\""))
-}
-
 async fn container_running(container: &str) -> bool {
     let Ok(output) = hidden_command("docker")
         .args(["inspect", "--format", "{{.State.Running}}", container])
@@ -794,19 +775,6 @@ async fn fetch_model_id() -> Option<String> {
         .pointer("/data/0/id")
         .and_then(serde_json::Value::as_str)
         .map(str::to_owned)
-}
-
-/// Stop the owned native server and its engine children together.
-pub(crate) async fn stop_native(pid: u32) -> Result<(), String> {
-    let output = hidden_command("taskkill")
-        .args(["/pid", &pid.to_string(), "/t", "/f"])
-        .output()
-        .await
-        .map_err(|error| format!("Could not stop process {pid}: {error}"))?;
-    if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
-    }
-    Ok(())
 }
 
 #[cfg(test)]

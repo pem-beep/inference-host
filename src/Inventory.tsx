@@ -175,7 +175,7 @@ function EngineDetail({ id, data, status, current, onSelect }: EngineProps & { i
         Configure in Runtime <Glyph name="arrow" size={15} />
       </button>
     </header>
-    {id === "NInfer" && data.ninferDocker && <p>Windows files need a matching copy in the <code>{data.ninferDocker.volume}</code> Docker volume.</p>}
+    {id === "NInfer" && data.ninferDocker && <p>Local files need a matching copy in the <code>{data.ninferDocker.volume}</code> Docker volume.</p>}
     <fieldset>
       <legend><Glyph name="models" />Matching files</legend>
       {models.length ? <div className="engine-files">

@@ -6,6 +6,7 @@ mod gpu;
 mod model_catalog;
 mod model_targets;
 mod performance;
+mod platform;
 mod preset_store;
 mod runtime;
 mod timestamp;
@@ -75,8 +76,8 @@ async fn bootstrap(app: AppHandle, state: State<'_, AppState>) -> Result<Bootstr
 }
 
 #[tauri::command]
-async fn pick_setup_path(folder: bool) -> Result<Option<String>, String> {
-    setup::pick(folder).await
+async fn pick_setup_path(app: AppHandle, folder: bool) -> Result<Option<String>, String> {
+    setup::pick(app, if folder { setup::Pick::Folder } else { setup::Pick::Server }).await
 }
 
 #[tauri::command]
@@ -180,8 +181,9 @@ async fn docker_model_list(state: State<'_, AppState>) -> Result<docker_models::
 }
 
 #[tauri::command]
-async fn docker_model_pick(state: State<'_, AppState>) -> Result<Option<String>, String> {
-    docker_models::pick(&state.paths.read().await.model_dir).await
+async fn docker_model_pick(app: AppHandle, state: State<'_, AppState>) -> Result<Option<String>, String> {
+    let dir = state.paths.read().await.model_dir.clone();
+    setup::pick(app, setup::Pick::Model(dir)).await
 }
 
 async fn storage_idle(state: &AppState, app: AppHandle) -> Result<(), String> {
@@ -232,6 +234,7 @@ pub fn run() {
     let runtime = RuntimeSupervisor::with_logging_preference(&paths.data_dir);
     let presets = PresetStore::new(paths.data_dir.clone());
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(AppState {
             paths: tokio::sync::RwLock::new(paths),
             presets,

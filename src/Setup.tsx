@@ -22,12 +22,10 @@ function pathsFor(id: string, engine: BackendCapability): PathField[] {
   ];
   const env = enginePathKey(id, engine);
   if (env) {
-    const executable = id === "llama.cpp" ? "llama-server.exe" : id === "Infernix" ? "infernix-serve.exe"
-      : id === "Basalt" ? "basalt.exe" : "the server .exe";
-    paths.push({ env, label: "Server executable", hint: `Choose ${executable}` });
+    paths.push({ env, label: "Server executable", hint: "Choose the server executable" });
   }
   if (id === "llama.cpp") {
-    paths.push({ env: "FAST_MTP_SERVER", label: "FastMTP executable", hint: "Choose a FastMTP build of llama-server.exe" });
+    paths.push({ env: "FAST_MTP_SERVER", label: "FastMTP executable", hint: "Choose a FastMTP build of llama-server" });
   }
   return paths;
 }
@@ -94,10 +92,10 @@ export function Setup({ data, initialBackend, onClose, onSaved }: {
       return;
     }
     const changes: Record<string, string> = {};
-    for (const { env, label, folder } of changed) {
+    for (const { env, label } of changed) {
       const value = edits[env].trim();
-      if (!/^(?:[a-z]:[\\/]|[\\/]{2})/i.test(value) || (!folder && !/\.exe$/i.test(value))) {
-        setError(`${label} requires a full path to ${folder ? "a folder" : "an .exe file"}.`);
+      if (!value) {
+        setError(`Choose a path for ${label}.`);
         return;
       }
       changes[env === "LLM_MODEL_DIR" ? "model_dir" : env.toLowerCase()] = value;
