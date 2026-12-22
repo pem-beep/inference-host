@@ -1,0 +1,324 @@
+.track {
+  display: grid;
+  gap: 14px;
+  margin-top: 24px;
+}
+
+.track-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  border-bottom: 2px solid var(--ink);
+  padding-bottom: 14px;
+  margin-bottom: 4px;
+}
+
+.track-title {
+  font-size: clamp(40px, 4.5vw, 64px);
+  line-height: 0.8;
+  letter-spacing: -0.08em;
+  margin: 8px 0 0;
+}
+
+.track-stamp {
+  border: 1px solid var(--line);
+  color: var(--muted);
+  padding: 7px 11px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.track-stamp.hot {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.track-readout {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 1px;
+  border: 1px solid var(--line);
+  background: var(--line);
+}
+
+.track-cell {
+  background: var(--surface);
+  padding: 14px 16px;
+}
+
+.track-cell span {
+  display: block;
+  margin-bottom: 7px;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.track-cell strong {
+  font-family: var(--font-mono);
+  font-size: 20px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.track-cell strong.hot {
+  color: var(--ink);
+}
+
+.track-plots {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 14px;
+}
+
+.plot {
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.plot-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 12px 14px 0;
+}
+
+.plot-label {
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.plot-value {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.plot-value em {
+  font-style: normal;
+  color: var(--muted);
+  font-size: 10px;
+  margin-left: 6px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.plot-body {
+  position: relative;
+  height: 76px;
+  margin: 6px 10px 8px;
+}
+
+.plot-body svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.plot-grid {
+  stroke: var(--line);
+  stroke-width: 0.5;
+  opacity: 0.6;
+}
+
+.plot-area {
+  fill: var(--ink);
+  fill-opacity: 0.08;
+}
+
+.plot-line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.plot-dot {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.plot-dot.live {
+  stroke: var(--ink);
+}
+
+.plot-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.plot-foot {
+  display: flex;
+  gap: 14px;
+  padding: 0 14px 12px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.plot-foot span:last-child {
+  margin-left: auto;
+}
+
+.track-gauges {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.gauge {
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.gauge-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 12px 14px 0;
+}
+
+.gauge-label {
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.gauge-value {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.gauge-value em {
+  font-style: normal;
+  color: var(--muted);
+  font-size: 10px;
+  margin-left: 6px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.gauge-bar {
+  position: relative;
+  height: 22px;
+  margin: 10px 14px 8px;
+  border: 1px solid var(--line);
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 calc(10% - 1px),
+      var(--line) calc(10% - 1px) 10%
+    ),
+    #0c0e0b;
+}
+
+/* Fixed white gradient; the fill clips it so the visible edge IS the value. */
+
+.gauge {
+  --tip: var(--ink);
+  --glow-lo: rgba(232, 228, 218, 0.4);
+  --glow-hi: rgba(232, 228, 218, 0.85);
+}
+
+.gauge.good-high {
+  --tip: var(--green);
+  --glow-lo: rgba(82, 209, 125, 0.4);
+  --glow-hi: rgba(82, 209, 125, 0.85);
+}
+
+.gauge.heat {
+  --tip: var(--red);
+  --glow-lo: rgba(255, 80, 56, 0.4);
+  --glow-hi: rgba(255, 80, 56, 0.85);
+}
+
+.gauge-fill {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(232, 228, 218, 0.14) 0%,
+    rgba(232, 228, 218, 0.45) 55%,
+    var(--ink) 100%
+  );
+  transition: clip-path 0.3s ease;
+}
+
+.gauge.good-high .gauge-fill {
+  background: linear-gradient(
+    90deg,
+    rgba(82, 209, 125, 0.14) 0%,
+    rgba(82, 209, 125, 0.45) 55%,
+    var(--green) 100%
+  );
+}
+
+.gauge.heat .gauge-fill {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 80, 56, 0.14) 0%,
+    rgba(255, 80, 56, 0.45) 55%,
+    var(--red) 100%
+  );
+}
+
+.gauge-tip {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--tip);
+  box-shadow: 0 0 6px var(--glow-hi);
+  transition: left 0.3s ease;
+}
+
+.gauge.live .gauge-tip {
+  animation: gauge-tip 1.1s ease-in-out infinite;
+}
+
+@keyframes gauge-tip {
+  0%,
+  100% {
+    box-shadow: 0 0 4px var(--glow-lo);
+  }
+  50% {
+    box-shadow: 0 0 10px var(--glow-hi);
+  }
+}
+
+.gauge-foot {
+  display: flex;
+  gap: 14px;
+  padding: 0 14px 12px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.gauge-foot span:last-child {
+  margin-left: auto;
+}

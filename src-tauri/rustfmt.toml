@@ -1,0 +1,3 @@
+# rustfmt config — keeps standalone `rustfmt <file>` (used by pi-lens's
+# deferred formatter) aligned with the crate's edition.
+edition = "2024"

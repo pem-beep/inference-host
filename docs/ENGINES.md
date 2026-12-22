@@ -1,0 +1,90 @@
+# Adding an inference engine
+
+For a native Windows server that accepts command-line arguments, start with [example.json](../examples/engines/example.json). One local JSON file supplies the engine card, model file matching, preset folder, defaults, supported controls and launch arguments. Restart the desktop app to reread local files. No rebuild is needed for those changes.
+
+## Try the example
+
+The example targets a llama-server style command line. Use a trusted executable that supports the flags in the file. The following PowerShell variables apply to the current shell and its children. Start from the repository root with the desktop panel closed.
+
+```powershell
+$env:LLM_ENGINE_DIR = (Resolve-Path .\examples\engines).Path
+$env:EXAMPLE_SERVER = 'C:\Tools\llama-server.exe'
+npm.cmd run check:engines -- $env:LLM_ENGINE_DIR
+.\run.bat
+```
+
+Use your own absolute executable path. The validation command checks definitions without starting any server or requiring a GPU or model. A missing executable is reported separately when you select the engine. The browser preview only shows built-ins.
+
+1. For a permanent addition, copy the sample into a dedicated trusted directory, give it a unique filename and set `LLM_ENGINE_DIR` to that directory's absolute path. The panel reads top-level JSON files in filename order. It never searches the model folder for definitions.
+2. Edit `id`, `engine.summary`, capabilities, `cli.env`, `cli.extension` and `cli.args`. Set the named environment variable to your server’s full .exe path or use its lowercase name in `settings.local.toml` (for example `example_server = "bin/server.exe"`). Relative paths resolve beside the settings file. Environment variables win. Review the arguments as carefully as a launch script. A definition can instruct a process to read or write files or listen on the network.
+3. Validate again. Select the engine under Runtime. Check **Engine setup issues** if its card is missing. Invalid files are skipped individually. IDs are case-insensitively unique and the first definition wins. Built-ins always take precedence.
+4. Use a matching model in the configured model folder. Inspect the command, start the server, verify the alias at `GET http://127.0.0.1:8080/v1/models`, and generate a reply from your preferred OpenAI-compatible client. Save a preset, restart and reload it. A successful dry run alone cannot establish model compatibility.
+5. To disable a definition, move its JSON file out of the configured directory or unset `LLM_ENGINE_DIR` and restart. Existing presets stay on disk. Keep the same case-sensitive ID when restoring a definition.
+
+## Version 1 reference
+
+The outer object contains `version` (1), `id` and `engine`. Start IDs with an ASCII letter and use letters, digits, dots, hyphens or underscores. The inner object has the same shape as one entry in [the built-in registry](../src/engines.json).
+
+| Field | Meaning |
+| --- | --- |
+| `summary` | Short description for the engine card |
+| `kvTypes`, `defaultKvType` | Nonempty list of unique KV types and one default from that list |
+| `specOptions`, `defaultSpec` | Speculation choices and default. Use `["none"]` and `"none"` for a server without speculation |
+| `defaultContext`, `defaultConcurrency` | Optional positive values. Defaults are 65536 tokens per slot and one slot |
+| `generationEfforts` | Optional list of supported reasoning levels. Defaults to `low`, `medium`, `high`, `xhigh`. Include `none` to allow disabling reasoning. |
+| `cli.extension` | One lowercase file extension without a dot. File matching ignores case |
+| `cli.env` | Uppercase executable environment variable ending in `_SERVER` |
+| `cli.workingDir` | Optional `bin` for the executable directory or `parent` for its parent. Otherwise inherit the panel's working directory |
+| `cli.metrics` | Optional numeric metrics format, `llama.cpp` or `basalt`. Omit for engines without a compatible endpoint. |
+| `cli.args` | An array of individual arguments. Include `{model}` and use a separate string for each flag and value |
+
+The metrics format selects a built-in parser and a fixed endpoint on the managed loopback server. It accepts no custom URLs. For llama-server use `"metrics": "llama.cpp"` and include `"--metrics"` in the argument list, as in both examples. Remove both for servers without that option. Basalt uses `/metrics?format=prometheus`. With No logs on, check Monitor during a request to confirm token speed. The engine ID has no effect on metrics selection.
+
+Each string is one argument. Use a whole token for each substitution. Rust supplies the path, so leave off any shell quotes. The alias defaults to the file stem.
+
+- Runtime tokens are `{model}`, `{alias}`, `{context}` (per slot), `{totalContext}` (all slots), `{concurrency}`, `{kv}` and `{spec}`.
+- Generation tokens are `{maxTokens}`, `{temperature}`, `{topK}`, `{topP}`, `{minP}`, `{presencePenalty}`, `{frequencyPenalty}` and `{repeatPenalty}`.
+
+## Test a definition without a server
+
+From the source checkout with Node 24, Rust and the Windows build tools installed, run the first command for the bundled examples or the second for your own folder.
+
+```powershell
+npm.cmd run check:engines
+npm.cmd run check:engines -- .\engines.local
+```
+
+The check reads every top-level JSON definition, builds a preset with the editor defaults and loads it through the Rust preset store. It discovers an empty model with an uppercase extension and spaces in its path. It prepares normal and No logs launch plans using a placeholder executable or a Docker command. It never starts either process. Temporary files are removed after the check.
+
+- If a diagnostic mentions `cli.args[3]`, inspect the fourth element. Each placeholder occupies an entire argument.
+- If you declare multiple KV or speculation choices, include `{kv}` or `{spec}` in the corresponding argument position. For a fixed setting, declare one choice.
+- Passing confirms the host can prepare the definition. Verify the actual flags, model support, server readiness and generated output separately.
+
+## Contributor checks
+
+```powershell
+npm.cmd run check
+npm.cmd run check:source
+```
+
+The Rust round-trip test loads the example in an isolated child, discovers a dummy model, saves and restores a preset, and checks the argument vector without running the executable. The UI tests reuse that same file. Keep it working when changing the format. Build desktop code changes with `build.bat`.
+
+## Scope
+
+Version 1 targets a single server serving an OpenAI-compatible API on loopback port 8080. Multiple engines can match the same extension. The panel cannot tell whether every file with that extension will load. Check the engine's logging behavior independently.
+
+Basalt uses the generic launcher with a separate No logs check. llama.cpp uses registry arguments plus its existing executable settings, FastMTP and Glimmer handling. NInfer, Infernix and Strata retain custom launch and discovery code. New protocols, custom preparation, arbitrary new controls and engine-specific log parsing still require code.
+
+## Docker servers
+
+[The Docker example](../examples/engines/docker.json) uses the same template fields. Replace `cli.env` with `cli.docker`, set `image` to a trusted locally installed image and optionally set `gpu` to true for `--gpus all`. Supply the container command in `args` if the image has no server entrypoint. Inside the container, listen on `0.0.0.0:8080`. The panel publishes only on Windows loopback.
+
+The adapter uses `--pull=never`, mounts the selected file read-only under `/models` and resolves `{model}` to that Linux path. Multi-file bundles need a dedicated adapter. Docker owns the ephemeral container and the supervisor tracks its full ID for logs, reconnection and stop. The existing NInfer adapter continues using the persistent `ninfer-models` volume and its dedicated storage controls.
+
+## Windows and WSL 2
+
+Use `cli.env` for Windows executables and `cli.docker` for Linux containers. NInfer uses a Docker adapter and the local Docker Desktop installation uses WSL 2. The Docker CLI handles the Linux container. No separate Ubuntu installation is needed for that workflow. Direct launches inside a WSL distribution are outside the current JSON format. See [execution environments](ARCHITECTURE.md#windows-docker-and-wsl-2) for the distinction.
+
+## UI direction to test
+
+Keep Runtime focused on picking a model, checking compatible engines and starting a preset. Put executable paths, validation and the resolved command in an expandable setup view. Show separate states for a missing executable, no matching files and a failed readiness probe. Test that flow with a new installation before changing navigation.

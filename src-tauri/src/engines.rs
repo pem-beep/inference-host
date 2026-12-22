@@ -1,0 +1,207 @@
+use crate::domain::{BASALT, INFERNIX, LaunchPlan, NINFER, Preset, STRATA};
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Engine {
+    summary: String,
+    default_context: Option<std::num::NonZeroU32>,
+    default_concurrency: Option<std::num::NonZeroU16>,
+    generation_efforts: Option<Vec<String>>,
+    // Accept older v1 definitions without exposing retired fields to the UI.
+    #[serde(rename = "benchmarkEfforts", skip_serializing)]
+    _legacy_efforts: Option<serde::de::IgnoredAny>,
+    pub kv_types: Vec<String>,
+    pub default_kv_type: String,
+    pub spec_options: Vec<String>,
+    pub default_spec: String,
+    pub cli: Option<Cli>,
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    setup_error: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Cli {
+    pub extension: String,
+    pub metrics: Option<Metrics>,
+    #[serde(default)]
+    env: String,
+    pub docker: Option<docker::Docker>,
+    working_dir: Option<WorkingDir>,
+    args: Vec<Argument>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+pub enum Metrics {
+    #[serde(rename = "basalt")]
+    Basalt,
+    #[serde(rename = "llama.cpp")]
+    LlamaCpp,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum WorkingDir {
+    Parent,
+    Bin,
+}
+
+impl Engine {
+    fn check_setup(&mut self, id: &str) {
+        // llama.cpp can select a different binary per model.
+        if id != crate::domain::LLAMA_CPP {
+            self.setup_error = self
+                .cli
+                .as_ref()
+                .filter(|cli| cli.docker.is_none())
+                .and_then(|cli| cli.executable(id).err());
+        }
+    }
+
+    fn validate(&self, id: &str) -> Result<(), String> {
+        if !id.starts_with(|c: char| c.is_ascii_alphabetic())
+            || !id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || ".-_".contains(c))
+            || matches!(id, "constructor" | "prototype")
+        {
+            return Err(format!("Invalid engine ID {id:?}"));
+        }
+        if self.summary.trim().is_empty() {
+            return Err("Missing summary".into());
+        }
+        if let Some(efforts) = &self.generation_efforts {
+            if efforts.is_empty()
+                || efforts
+                    .iter()
+                    .any(|v| !matches!(v.as_str(), "none" | "low" | "medium" | "high" | "xhigh"))
+            {
+                return Err("Expected a nonempty list of reasoning efforts (none, low, medium, high, xhigh)".into());
+            }
+        }
+        for (name, choices, default) in [
+            ("kvTypes", &self.kv_types, &self.default_kv_type),
+            ("specOptions", &self.spec_options, &self.default_spec),
+        ] {
+            if !choices.contains(default)
+                || choices.iter().any(|v| v.trim().is_empty())
+                || choices
+                    .iter()
+                    .collect::<std::collections::BTreeSet<_>>()
+                    .len()
+                    != choices.len()
+            {
+                return Err(format!(
+                    "{name} must contain unique, nonempty values including {default:?}"
+                ));
+            }
+        }
+        if matches!(id, NINFER | INFERNIX | STRATA) {
+            return if self.cli.is_none() {
+                Ok(())
+            } else {
+                Err("Custom adapter cannot use cli".into())
+            };
+        }
+        let cli = self.cli.as_ref().ok_or("Missing cli")?;
+        if cli.extension.is_empty()
+            || !cli
+                .extension
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        {
+            return Err("cli.extension must be lowercase letters or digits, without a dot".into());
+        }
+        if let Some(docker) = &cli.docker {
+            if !cli.env.is_empty()
+                || cli.working_dir.is_some()
+                || id == crate::domain::LLAMA_CPP
+                || id == BASALT
+            {
+                return Err(
+                    "Docker cannot be combined with a Windows executable or working directory"
+                        .into(),
+                );
+            }
+            docker.validate()?;
+        } else if !cli.env.ends_with("_SERVER")
+            || !cli
+                .env
+                .chars()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+        {
+            return Err("cli.env must be an uppercase variable ending in _SERVER".into());
+        }
+        cli.validate_arguments()
+    }
+}
+
+mod arguments;
+use arguments::Argument;
+#[cfg(test)]
+mod contract;
+mod docker;
+mod registry;
+pub use registry::{registry, warnings};
+
+pub fn cli(id: &str) -> Result<&'static Cli, String> {
+    registry()
+        .get(id)
+        .and_then(|e| e.cli.as_ref())
+        .ok_or_else(|| format!("No CLI command defined for {id}"))
+}
+
+pub fn server_plan(id: &str, model: &Path, preset: &Preset) -> Result<LaunchPlan, String> {
+    let definition = cli(id)?;
+    match &definition.docker {
+        Some(docker) => docker.plan(definition, model, preset),
+        None => definition.plan(model, preset, &definition.executable(id)?),
+    }
+}
+
+impl Cli {
+    fn executable(&self, id: &str) -> Result<std::path::PathBuf, String> {
+        crate::settings::server_path(&self.env)
+            .filter(|path| {
+                path.is_absolute()
+                    && path.is_file()
+                    && path
+                        .extension()
+                        .is_some_and(|e| e.eq_ignore_ascii_case("exe"))
+            })
+            .ok_or_else(|| format!("Set {} to the full path of the {id} .exe", self.env))
+    }
+
+    pub fn plan(&self, model: &Path, preset: &Preset, exe: &Path) -> Result<LaunchPlan, String> {
+        let working_dir = match self.working_dir {
+            Some(WorkingDir::Parent) => exe.parent().and_then(Path::parent),
+            Some(WorkingDir::Bin) => exe.parent(),
+            None => None,
+        };
+        Ok(LaunchPlan {
+            program: exe.display().to_string(),
+            args: self.arguments(model, preset)?,
+            requires_restart: true,
+            working_dir: working_dir.map(|p| p.display().to_string()),
+        })
+    }
+}
+
+#[cfg(test)]
+mod compatibility {
+    use super::Engine;
+
+    #[test]
+    fn legacy_efforts_do_not_change_generation_or_reach_the_ui() {
+        let mut file: serde_json::Value =
+            serde_json::from_str(include_str!("../../examples/engines/example.json")).unwrap();
+        file["engine"]["benchmarkEfforts"] = serde_json::json!(["high"]);
+        let engine: Engine = serde_json::from_value(file["engine"].take()).unwrap();
+        engine.validate("Example").unwrap();
+        let ui = serde_json::to_value(engine).unwrap();
+        assert_eq!(ui["generationEfforts"], serde_json::json!(["none"]));
+        assert!(ui.get("benchmarkEfforts").is_none());
+    }
+}

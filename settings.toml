@@ -1,0 +1,50 @@
+# Inference Host public template. Keep personal values in settings.local.toml.
+#
+# Copy this file to settings.local.toml (gitignored) and override the values
+# for your machine. Precedence, highest first:
+#
+#   1. Environment variables: LLM_MODEL_DIR, LLM_CONTROL_DATA_DIR,
+#      LLAMA_SERVER, FAST_MTP_SERVER, INFERNIX_SERVER, PI_MODELS_FILE
+#      (LLM_CONTROL_SETTINGS points at an explicit settings file)
+#   2. settings.local.toml   (personal, gitignored)
+#   3. settings.toml         (this file)
+#
+# run.bat and dev.bat select settings.local.toml if present, unless you
+# set LLM_CONTROL_SETTINGS. An explicit file replaces both defaults.
+# Otherwise the app looks in its working directory and beside the executable.
+# Relative paths resolve beside the settings file. Use forward slashes.
+
+# Folder scanned for models: *.gguf for llama.cpp, *.ninfer for NInfer,
+# and *.ninfer or *.infernix for Infernix.
+# Top level only, no subfolders.
+model_dir = "models"
+
+# Where presets and runtime state are stored.
+data_dir = "data/llm-control-panel"
+
+# Path to llama-server.exe. Leave empty if you only use NInfer.
+llama_server = ""
+
+# Path to a llama-server.exe built with FastMTP support. Optional.
+fast_mtp_server = ""
+
+# Path to infernix-serve.exe. Environment override: INFERNIX_SERVER.
+infernix_server = ""
+
+# Prepared Strata repository (.venv, engine, strata-*.json configurations).
+# Environment override: STRATA_DIR.
+strata_dir = ""
+
+# Additional native servers use the lowercase cli.env key.
+basalt_server = ""
+
+# Optional client updates. Empty paths disable each integration.
+# Pi models.json to update after a successful start.
+pi_models = ""
+
+# Hermes config.yaml to update after a successful start.
+hermes_config = ""
+
+# DeepSeek Harness web profile patch.
+# Environment override: DEEPSEEK_CONFIG_FILE.
+deepseek_config = ""

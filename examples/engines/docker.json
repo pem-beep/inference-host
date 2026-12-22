@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "DockerGGUF",
+  "engine": {
+    "summary": "Docker / GGUF",
+    "defaultContext": 8192,
+    "kvTypes": ["f16"],
+    "defaultKvType": "f16",
+    "specOptions": ["none"],
+    "defaultSpec": "none",
+    "cli": {
+      "extension": "gguf",
+      "metrics": "llama.cpp",
+      "docker": { "image": "local/llama-server:latest", "gpu": true },
+      "args": [
+        "--model", "{model}", "--alias", "{alias}",
+        "--host", "0.0.0.0", "--port", "8080",
+        "--ctx-size", "{totalContext}", "--parallel", "{concurrency}", "--metrics"
+      ]
+    }
+  }
+}

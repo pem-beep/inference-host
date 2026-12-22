@@ -1,0 +1,304 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { useEffect, useState } from "react";
+import type { RuntimeStatus } from "./types";
+
+type Model = { name: string; size: number; stamp: string };
+type Inventory = { models: Model[]; consumers: string[] };
+type Progress = { stage: string; done: number; total: number };
+const size = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(2)} GiB`;
+
+export function DockerModels({
+  active,
+  status,
+  modelDir,
+  onInventory,
+  onBusy,
+  onChanged,
+}: {
+  active: boolean;
+  status: RuntimeStatus;
+  modelDir: string;
+  onInventory: (names: string[]) => void;
+  onBusy: (busy: boolean) => void;
+  onChanged: () => Promise<void>;
+}) {
+  const [inventory, setInventory] = useState<Inventory | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [source, setSource] = useState("");
+  const [removing, setRemoving] = useState<Model | null>(null);
+  const [progress, setProgress] = useState<Progress | null>(null);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const stopped = status.phase === "stopped" || status.phase === "failed";
+  const blocked =
+    busy || loading || !stopped || !inventory || inventory.consumers.length > 0;
+
+  async function refresh(clearError = true) {
+    setLoading(true);
+    if (clearError) setError("");
+    try {
+      if (!window.__TAURI_INTERNALS__)
+        throw new Error("Open the desktop app to inspect Docker models.");
+      const next = await invoke<Inventory>("docker_model_list");
+      setInventory(next);
+      onInventory(next.models.map((model) => model.name));
+    } catch (reason) {
+      setInventory(null);
+      setError((current) =>
+        clearError
+          ? String(reason)
+          : `${current}\nRefresh: ${String(reason)}`.trim(),
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (active && !busy) void refresh();
+  }, [active]);
+
+  async function choose() {
+    setError("");
+    setBusy(true);
+    onBusy(true);
+    try {
+      const path = await invoke<string | null>("docker_model_pick");
+      if (path) {
+        setSource(path);
+        setRemoving(null);
+        setMessage("");
+      }
+    } catch (reason) {
+      setError(String(reason));
+    } finally {
+      setBusy(false);
+      onBusy(false);
+    }
+  }
+
+  async function operate(action: "add" | "remove") {
+    setBusy(true);
+    onBusy(true);
+    setError("");
+    setMessage("");
+    setProgress({
+      stage: "Checking Docker and running consumers",
+      done: 0,
+      total: 0,
+    });
+    let off: (() => void) | undefined;
+    try {
+      off = await listen<Progress>("docker-model-progress", (event) =>
+        setProgress(event.payload),
+      );
+      if (action === "add") {
+        await invoke("docker_model_add", { source });
+        setSource("");
+        setMessage(
+          "Model added. Windows and Docker copies verified. Select compatible settings in Control and test a response.",
+        );
+      } else {
+        await invoke("docker_model_remove", { model: removing });
+        setMessage(
+          `Removed ${removing?.name} from Docker. Its Windows original is still available.`,
+        );
+        setRemoving(null);
+      }
+    } catch (reason) {
+      setError(String(reason));
+    } finally {
+      off?.();
+      // Refresh even on failure: a Windows copy may have completed before a Docker error.
+      await refresh(false);
+      try {
+        await onChanged();
+      } catch (reason) {
+        setError((current) =>
+          `${current}\nCatalog refresh: ${String(reason)}`.trim(),
+        );
+      }
+      setBusy(false);
+      onBusy(false);
+      setProgress(null);
+    }
+  }
+
+  return (
+    <section className="panel docker-models" aria-label="Docker Models">
+      <header>
+        <span>DM</span>
+        <h2>NInfer volume</h2>
+      </header>
+      <div className="panel-body">
+        <div className="docker-model-toolbar">
+          <div>
+            <strong>ninfer-models</strong>
+            <p>
+              Models stored in Docker. Adding or removing a model requires no
+              image rebuild.
+            </p>
+          </div>
+          <button disabled={busy || loading} onClick={() => void refresh()}>
+            {loading ? "Refreshing…" : "Refresh"}
+          </button>
+          <button
+            className="primary"
+            disabled={blocked}
+            onClick={() => void choose()}
+          >
+            Add model…
+          </button>
+        </div>
+        {!stopped && (
+          <p className="docker-model-notice">
+            Stop inference in Control to add or remove models.
+          </p>
+        )}
+        {!!inventory?.consumers.length && (
+          <p className="docker-model-notice">
+            Volume in use: {inventory.consumers.join(", ")}. Stop these
+            containers before making changes.
+          </p>
+        )}
+        {error && (
+          <p className="storage-error" role="alert">
+            {error}
+          </p>
+        )}
+        {message && (
+          <p className="docker-model-notice" role="status">
+            {message}
+          </p>
+        )}
+        {progress && (
+          <div className="docker-model-progress" role="status">
+            <span>{progress.stage}</span>
+            <progress
+              max={progress.total || 1}
+              value={progress.total ? progress.done : undefined}
+            />
+            {progress.total > 0 && (
+              <small>
+                {size(progress.done)} / {size(progress.total)} ·{" "}
+                {Math.min(
+                  100,
+                  Math.round((progress.done / progress.total) * 100),
+                )}
+                %
+              </small>
+            )}
+            <small>
+              Keep the panel open until the operation finishes. You can switch
+              tabs.
+            </small>
+          </div>
+        )}
+        {source && (
+          <div className="docker-model-confirm">
+            <strong>Add this model?</strong>
+            <p className="docker-model-path">{source}</p>
+            <p>
+              A matching copy is kept in {modelDir}. Existing files are never
+              overwritten. Copies are verified before use.
+            </p>
+            <button
+              className="primary"
+              disabled={blocked}
+              onClick={() => void operate("add")}
+            >
+              Copy and verify
+            </button>
+            <button disabled={busy} onClick={() => setSource("")}>
+              Cancel
+            </button>
+          </div>
+        )}
+        {removing && (
+          <div
+            className="docker-model-confirm"
+            role="group"
+            aria-label="Confirm model removal"
+          >
+            <strong>Remove {removing.name} from Docker?</strong>
+            <p>
+              This deletes {size(removing.size)} from the volume. The Windows
+              original is kept so you can add it again later.
+            </p>
+            <button
+              className="docker-model-delete"
+              disabled={blocked}
+              onClick={() => void operate("remove")}
+            >
+              Remove Docker copy
+            </button>
+            <button disabled={busy} onClick={() => setRemoving(null)}>
+              Cancel
+            </button>
+          </div>
+        )}
+        {inventory && (
+          <>
+            <div className="docker-model-summary">
+              {inventory.models.length} models ·{" "}
+              {size(
+                inventory.models.reduce((sum, model) => sum + model.size, 0),
+              )}
+            </div>
+            {inventory.models.length === 0 ? (
+              <p className="empty">
+                No .ninfer models in this volume. Add a local .ninfer artifact
+                to get started.
+              </p>
+            ) : (
+              <table className="docker-model-table">
+                <thead>
+                  <tr>
+                    <th>Filename</th>
+                    <th>Size</th>
+                    <th>
+                      <span className="docker-model-actions-label">
+                        Actions
+                      </span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {inventory.models.map((model) => (
+                    <tr key={model.name}>
+                      <td>{model.name}</td>
+                      <td title={`${model.size.toLocaleString()} bytes`}>
+                        {size(model.size)}
+                        <small>{model.size.toLocaleString()} bytes</small>
+                      </td>
+                      <td>
+                        <button
+                          disabled={blocked}
+                          aria-label={`Remove ${model.name}`}
+                          onClick={() => {
+                            setRemoving(model);
+                            setSource("");
+                            setMessage("");
+                          }}
+                        >
+                          Remove…
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </>
+        )}
+        <p className="storage-note">
+          Accepts .ninfer artifacts supported by your installed engine. Hugging
+          Face cache blobs must be identified by their original .ninfer
+          filename. GGUF files stay on Windows.
+        </p>
+      </div>
+    </section>
+  );
+}

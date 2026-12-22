@@ -1,0 +1,24 @@
+.host-stamp, .inventory { display: grid; gap: 14px; }
+.host-stamp { justify-items: end; font-size: 13px; gap: 7px; }
+.host-stamp span, .inventory-head, .inventory-buttons { display: flex; align-items: center; gap: 10px; }
+.host-stamp span { text-transform: uppercase; font-size: 11px; font-weight: 700; letter-spacing: .1em; }
+.host-stamp i { display: inline-block; }
+.inventory { margin-top: 24px; font-size: 14px; }
+.inventory-head { justify-content: space-between; }
+.inventory h2, .inventory h3 { margin: 0; font-family: var(--font-display); }
+.inventory h2 { font-size: 28px; }
+.inventory h3 { font-size: 19px; }
+.inventory small, .inventory p, .inventory-head span, .host-stamp code { color: var(--muted); line-height: 1.55; }
+.inventory small { display: block; margin-top: 5px; }
+.inventory h2 small { display: inline; font: 16px var(--font-mono); }
+.inventory-row { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(0, 3fr) auto; gap: 20px; align-items: start; padding: 18px; background: var(--surface); border: 1px solid var(--line); overflow-wrap: anywhere; }
+.inventory-row.model-row { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.inventory-buttons { flex-wrap: wrap; }
+.inventory-buttons input { flex: 1; padding: 11px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.inventory-buttons button, .inventory-row button { background: transparent; border: 1px solid var(--line); padding: 10px 15px; cursor: pointer; }
+.inventory-buttons button[aria-pressed=true], .inventory-row button:hover, .inventory-buttons button:hover { color: var(--green); border-color: var(--green); }
+.inventory code { font: 13px/1.6 var(--font-mono); overflow-wrap: anywhere; }
+.inventory [role=alert], .inventory [role=status], .storage-error { color: #ff997d; overflow-wrap: anywhere; }
+.inventory details { font-size: 13px; margin-top: 12px; }
+.inventory summary { cursor: pointer; }
+.storage-note { color: var(--muted); }

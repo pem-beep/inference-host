@@ -1,0 +1,240 @@
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+};
+
+#[derive(Clone)]
+pub struct AppPaths {
+    pub model_dir: PathBuf,
+    pub data_dir: PathBuf,
+    pub llama_server: PathBuf,
+    pub fast_mtp_server: PathBuf,
+    pub infernix_server: PathBuf,
+    pub strata_dir: PathBuf,
+    pub pi_models: PathBuf,
+    pub hermes_config: PathBuf,
+    pub deepseek_config: PathBuf,
+    pub runtime_state: PathBuf,
+}
+
+#[derive(Default)]
+struct FileSettings {
+    servers: std::collections::BTreeMap<String, PathBuf>,
+    model_dir: Option<PathBuf>,
+    data_dir: Option<PathBuf>,
+    llama_server: Option<PathBuf>,
+    fast_mtp_server: Option<PathBuf>,
+    infernix_server: Option<PathBuf>,
+    strata_dir: Option<PathBuf>,
+    pi_models: Option<PathBuf>,
+    hermes_config: Option<PathBuf>,
+    deepseek_config: Option<PathBuf>,
+}
+
+/// Machine settings. Precedence, highest first:
+///
+/// 1. Environment variables: LLM_MODEL_DIR, LLM_CONTROL_DATA_DIR,
+///    LLAMA_SERVER, FAST_MTP_SERVER, INFERNIX_SERVER, PI_MODELS_FILE, HERMES_CONFIG_FILE,
+///    DEEPSEEK_CONFIG_FILE, and engine-specific *_SERVER variables.
+///    LLM_CONTROL_SETTINGS names an explicit settings file.
+/// 2. settings.local.toml (personal, gitignored)
+/// 3. settings.toml (committed, neutral defaults)
+///
+/// Look only in the working directory and beside the executable. A parent
+/// directory must never implicitly select an engine or client settings.
+/// Relative values resolve against the directory of the settings file that
+/// provided them. Only `key = "value"` string lines are parsed; comments (#)
+/// and blank lines are ignored.
+fn read_settings() -> FileSettings {
+    let mut file = FileSettings::default();
+
+    let names: Vec<String> = match env::var("LLM_CONTROL_SETTINGS") {
+        Ok(explicit) => vec![explicit],
+        Err(_) => vec!["settings.toml".into(), "settings.local.toml".into()],
+    };
+    for name in &names {
+        let Some(path) = find_settings_file(name) else {
+            continue;
+        };
+        let base = path
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| PathBuf::from("."));
+        let Ok(text) = fs::read_to_string(&path) else {
+            continue;
+        };
+        parse(&text, &mut file, &base);
+    }
+
+    file
+}
+
+pub fn server_path(variable: &str) -> Option<PathBuf> {
+    static SETTINGS: std::sync::LazyLock<FileSettings> = std::sync::LazyLock::new(read_settings);
+    env::var_os(variable)
+        .map(PathBuf::from)
+        .or_else(|| SETTINGS.servers.get(variable).cloned())
+}
+
+pub fn load() -> AppPaths {
+    let file = read_settings();
+    let home = env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_owned))
+        .unwrap_or_default();
+    let model_dir = env_path("LLM_MODEL_DIR", file.model_dir, Some(home.join("models")));
+    let data_dir = env_path(
+        "LLM_CONTROL_DATA_DIR",
+        file.data_dir,
+        Some(home.join("data/llm-control-panel")),
+    );
+    AppPaths {
+        model_dir,
+        data_dir: data_dir.clone(),
+        llama_server: env_path("LLAMA_SERVER", file.llama_server, None),
+        fast_mtp_server: env_path("FAST_MTP_SERVER", file.fast_mtp_server, None),
+        strata_dir: env_path("STRATA_DIR", file.strata_dir, None),
+        infernix_server: env_path("INFERNIX_SERVER", file.infernix_server, None),
+        pi_models: env_path("PI_MODELS_FILE", file.pi_models, None),
+        hermes_config: env_path("HERMES_CONFIG_FILE", file.hermes_config, None),
+        deepseek_config: env_path("DEEPSEEK_CONFIG_FILE", file.deepseek_config, None),
+        runtime_state: data_dir.join("runtime.json"),
+    }
+}
+
+fn settings_candidates(name: &str, cwd: &Path, exe_dir: Option<&Path>) -> Vec<PathBuf> {
+    let mut candidates = vec![cwd.join(name)];
+    if let Some(dir) = exe_dir {
+        candidates.push(dir.join(name));
+    }
+    candidates
+}
+
+fn find_settings_file(name: &str) -> Option<PathBuf> {
+    let cwd = env::current_dir().ok()?;
+    let exe_dir = env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.to_path_buf()));
+    settings_candidates(name, &cwd, exe_dir.as_deref())
+        .into_iter()
+        .find(|path| path.is_file())
+}
+
+fn parse(text: &str, out: &mut FileSettings, base: &Path) {
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        let value = value.trim().trim_matches(|c| c == '"' || c == '\'');
+        if value.is_empty() {
+            continue;
+        }
+        let path = PathBuf::from(value);
+        let path = if path.is_absolute() {
+            path
+        } else {
+            base.join(path)
+        };
+        let key = key.trim();
+        if key.ends_with("_server") {
+            out.servers.insert(key.to_ascii_uppercase(), path.clone());
+        }
+        match key {
+            "model_dir" => out.model_dir = Some(path),
+            "data_dir" => out.data_dir = Some(path),
+            "llama_server" => out.llama_server = Some(path),
+            "fast_mtp_server" => out.fast_mtp_server = Some(path),
+            "strata_dir" => out.strata_dir = Some(path),
+            "infernix_server" => out.infernix_server = Some(path),
+            "pi_models" => out.pi_models = Some(path),
+            "hermes_config" => out.hermes_config = Some(path),
+            "deepseek_config" => out.deepseek_config = Some(path),
+            _ => {}
+        }
+    }
+}
+
+fn env_path(var: &str, file: Option<PathBuf>, fallback: Option<PathBuf>) -> PathBuf {
+    env::var_os(var)
+        .map(PathBuf::from)
+        .or(file)
+        .or(fallback)
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_values_and_skips_comments_and_blanks() {
+        let mut out = FileSettings::default();
+        let base = Path::new("/opt");
+        parse(
+            "\n# a comment\nmodel_dir = \"models\"\n\n   \n  data_dir = 'data/panel'  \nunknown_key = \"x\"\n",
+            &mut out,
+            base,
+        );
+        assert_eq!(out.model_dir, Some(PathBuf::from("/opt/models")));
+        assert_eq!(out.data_dir, Some(PathBuf::from("/opt/data/panel")));
+        assert_eq!(out.llama_server, None);
+        assert_eq!(out.pi_models, None);
+    }
+
+    #[test]
+    fn absolute_paths_are_not_rebased() {
+        let mut out = FileSettings::default();
+        parse("model_dir = \"D:/Models\"\n", &mut out, Path::new("/opt"));
+        assert_eq!(out.model_dir, Some(PathBuf::from("D:/Models")));
+    }
+
+    #[test]
+    fn candidates_are_limited_to_cwd_and_exe_dir() {
+        let release = Path::new("/repo/build/app/release");
+        let candidates =
+            settings_candidates("settings.toml", Path::new("/elsewhere"), Some(release));
+        assert_eq!(candidates[0], PathBuf::from("/elsewhere/settings.toml"));
+        assert_eq!(
+            candidates[1],
+            PathBuf::from("/repo/build/app/release/settings.toml")
+        );
+        assert_eq!(candidates.len(), 2);
+        assert_eq!(
+            settings_candidates("settings.toml", Path::new("/elsewhere"), None).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn custom_server_paths_resolve_relative_to_settings() {
+        let mut file = FileSettings::default();
+        parse(
+            "example_server = \"bin/server.exe\"",
+            &mut file,
+            Path::new("panel"),
+        );
+        assert_eq!(
+            file.servers["EXAMPLE_SERVER"],
+            PathBuf::from("panel/bin/server.exe")
+        );
+    }
+
+    #[test]
+    fn empty_values_are_ignored() {
+        let mut out = FileSettings::default();
+        parse("llama_server = \"\"\n", &mut out, Path::new("/opt"));
+        assert_eq!(out.llama_server, None);
+    }
+
+    #[test]
+    fn later_file_overrides_earlier() {
+        let mut out = FileSettings::default();
+        parse("model_dir = \"a\"\n", &mut out, Path::new("/t"));
+        parse("model_dir = \"b\"\n", &mut out, Path::new("/l"));
+        assert_eq!(out.model_dir, Some(PathBuf::from("/l/b")));
+    }
+}

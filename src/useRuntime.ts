@@ -1,0 +1,279 @@
+import { servedModels } from "./clientConfigs";
+import { useEffect, useRef, useState } from "react";
+import {
+  clearStaleNinfer,
+  deletePreset,
+  previewLaunch,
+  refreshRuntime,
+  savePreset,
+  setNoLogs,
+  startRuntime,
+  stopRuntime,
+} from "./api";
+import { listenToRuntime, loadPanel } from "./bootstrap";
+import {
+  generationDefaults,
+  normalizeRuntime,
+  generationEffortsFor,
+  resolveEffort,
+  settingsForStatus,
+} from "./runtimeSettings";
+import type {
+  Backend,
+  BootstrapData,
+  GenerationSettings,
+  Preset,
+  RuntimeSettings,
+  RuntimeStatus,
+} from "./types";
+
+const initialStatus: RuntimeStatus = {
+  phase: "stopped",
+  backend: null,
+  model: null,
+  message: "Runtime is offline",
+  preset: null,
+  startedAt: null,
+};
+
+export function useRuntime() {
+  const [data, setData] = useState<BootstrapData | null>(null);
+  const [runtime, setRuntime] = useState<RuntimeSettings | null>(null);
+  const [generation, setGeneration] =
+    useState<GenerationSettings>(generationDefaults);
+  const [presetName, setPresetName] = useState("");
+  const [status, setStatus] = useState(initialStatus);
+  const [logs, setLogs] = useState<string[]>([]);
+  const [output, setOutput] = useState("");
+  const [error, setError] = useState("");
+  const [pendingActions, setPendingActions] = useState(0);
+  const [presetBusy, setPresetBusy] = useState(false);
+  const logsRef = useRef<string[]>([]);
+  const muted = useRef(true);
+  const logTimer = useRef<number | undefined>(undefined);
+  function clearLogs() {
+    clearTimeout(logTimer.current);
+    logTimer.current = undefined;
+    logsRef.current = [];
+    setLogs([]);
+  }
+
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    let liveStatus: RuntimeStatus | undefined;
+
+    async function boot() {
+      try {
+        unlisten = await listenToRuntime({
+          onStatus: (next) => {
+            if (disposed) return;
+            liveStatus = next;
+            setStatus(next);
+          },
+          onLog: (line) => {
+            if (disposed || muted.current) return;
+            const buffer = logsRef.current;
+            buffer.push(line);
+            if (buffer.length > 1000) buffer.shift();
+            logTimer.current ??= window.setTimeout(() => {
+              logTimer.current = undefined;
+              if (!disposed && !muted.current) setLogs(logsRef.current.slice());
+            }, 125);
+          },
+        });
+        if (disposed) {
+          unlisten();
+          return;
+        }
+        const panel = await loadPanel();
+        if (disposed) return;
+        const currentStatus = liveStatus ?? panel.data.status;
+        const restored = settingsForStatus(panel.data, currentStatus);
+        setData(panel.data);
+        setStatus(currentStatus);
+        muted.current = panel.data.noLogs;
+        logsRef.current = muted.current ? [] : panel.logs.slice(-1000);
+        setLogs(logsRef.current.slice());
+        setRuntime(normalizeRuntime(restored.runtime));
+        if (restored.generation) setGeneration(restored.generation);
+        if (restored.name) setPresetName(restored.name);
+      } catch (reason) {
+        if (!disposed) {
+          unlisten?.();
+          unlisten = undefined;
+          setError(String(reason));
+        }
+      }
+    }
+
+    void boot();
+    return () => {
+      disposed = true;
+      clearTimeout(logTimer.current);
+      logTimer.current = undefined;
+      unlisten?.();
+    };
+  }, []);
+
+  const makePreset = (runtime: RuntimeSettings): Preset => ({
+    schemaVersion: 1,
+    name: presetName.trim() || runtime.model,
+    runtime,
+    generation: {
+      ...generation,
+      reasoningEffort: resolveEffort(
+        generationEffortsFor(data?.capabilities[runtime.backend]),
+        generation.reasoningEffort,
+      ),
+    },
+  });
+
+  const runAction = async (action: () => Promise<string>) => {
+    try {
+      setOutput(await action());
+    } catch (reason) {
+      setOutput(`ERROR: ${String(reason)}`);
+    }
+  };
+
+  const runLifecycleAction = async (action: () => Promise<string>) => {
+    setPendingActions((count) => count + 1);
+    try {
+      await runAction(action);
+    } finally {
+      setPendingActions((count) => count - 1);
+    }
+  };
+
+  const updatePresets = async (request: () => Promise<Preset[]>, message: string) => {
+    if (presetBusy) return;
+    setPresetBusy(true);
+    try {
+      await runAction(async () => {
+        const presets = await request();
+        setData((current) => current && { ...current, presets });
+        return message;
+      });
+    } finally {
+      setPresetBusy(false);
+    }
+  };
+
+  const save = async () => {
+    if (!runtime) return;
+    const preset = makePreset(runtime);
+    await updatePresets(
+      () => savePreset(preset),
+      `Saved ${preset.runtime.backend} configuration “${preset.name}”.`,
+    );
+  };
+
+  const remove = (backend: Backend, name: string) =>
+    updatePresets(
+      () => deletePreset(backend, name),
+      `Deleted ${backend} configuration “${name}”.`,
+    );
+
+  const apply = (preset: Preset) => {
+    if (!data) return;
+    setRuntime(
+      normalizeRuntime({
+        ...preset.runtime,
+        kvCapacity: preset.runtime.kvCapacity ?? 0,
+        spec:
+          preset.runtime.spec ||
+          data.capabilities[preset.runtime.backend].defaultSpec,
+      }),
+    );
+    setGeneration(preset.generation);
+    setPresetName(preset.name);
+    setOutput(`Loaded preset: ${preset.name}`);
+  };
+
+  const inspect = async () => {
+    if (!runtime) return;
+    await runAction(async () => {
+      const plan = await previewLaunch(makePreset(runtime));
+      return [plan.program, ...plan.args].join(" ");
+    });
+  };
+
+  const start = async () => {
+    if (!runtime) return;
+    await runLifecycleAction(async () => {
+      clearLogs();
+      setOutput("Starting runtime...");
+      const next = await startRuntime(makePreset(runtime));
+      setStatus(next);
+      return next.message;
+    });
+  };
+
+  // Stop stays available during startup, which the supervisor can cancel.
+  const stop = () =>
+    runLifecycleAction(async () => {
+      const next = await stopRuntime();
+      setStatus(next);
+      return next.message;
+    });
+
+  const reconnect = () =>
+    runLifecycleAction(async () => {
+      const next = await refreshRuntime();
+      setStatus(next);
+      if (data) {
+        const restored = settingsForStatus(data, next);
+        setRuntime(normalizeRuntime(restored.runtime));
+        if (restored.generation) setGeneration(restored.generation);
+        if (restored.name) setPresetName(restored.name);
+      }
+      return next.message;
+    });
+
+  const clearStale = () =>
+    runLifecycleAction(async () => {
+      await clearStaleNinfer();
+      return "Cleared the stopped NInfer container. You can start again.";
+    });
+
+  const actions = {
+    noLogs: data?.noLogs ?? false,
+    changeLogging: (enabled: boolean) => runLifecycleAction(async () => {
+      await setNoLogs(enabled);
+      muted.current = enabled;
+      clearLogs();
+      setData(current => current && { ...current, noLogs: enabled });
+      return enabled ? "Panel logs cleared." : "Logging enabled.";
+    }),
+    busy: pendingActions > 0,
+    save,
+    remove,
+    apply,
+    inspect,
+    testEndpoint: () => runLifecycleAction(async () =>
+      "Endpoint reachable · " + (await servedModels()).join(", ")),
+    start,
+    stop,
+    reconnect,
+    clearStale,
+  };
+
+  return {
+    data,
+    setData,
+    runtime,
+    setRuntime,
+    generation,
+    setGeneration,
+    presetName,
+    setPresetName,
+    presetBusy,
+    status,
+    logs,
+    logsRef,
+    output,
+    error,
+    actions,
+  };
+}

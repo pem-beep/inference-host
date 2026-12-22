@@ -1,0 +1,52 @@
+/* Numeric readouts: keep widths stable while values tick */
+
+.track-cell strong,
+.gpu-readout .track-cell strong,
+.plot-value,
+.gauge-value,
+.metric strong,
+.histo-head strong,
+.range output,
+.plot-foot,
+.gauge-foot {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Scroll panes */
+
+.track-feed,
+.console {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) #090a09;
+  overscroll-behavior: contain;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gauge.live .gauge-tip,
+  .status-dot.starting,
+  .status-dot.stopping {
+    animation: none;
+  }
+  main > :is(div, section) {
+    animation: none;
+  }
+  .gauge-tip,
+  .gauge-fill,
+  .tab,
+  .status-dot,
+  .panel > header span {
+    transition: none;
+  }
+}
+
+@media (max-width: 1040px) {
+  body {
+    min-width: 0;
+  }
+  .workspace {
+    grid-template-columns: 1fr;
+  }
+  .masthead h1 {
+    font-size: 32px;
+  }
+}

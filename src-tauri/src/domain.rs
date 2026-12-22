@@ -1,0 +1,117 @@
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+pub const BASALT: &str = "Basalt";
+pub const NINFER: &str = "NInfer";
+pub const INFERNIX: &str = "Infernix";
+pub const LLAMA_CPP: &str = "llama.cpp";
+pub const STRATA: &str = "Strata";
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelInfo {
+    pub file: String,
+    pub id: String,
+    pub label: String,
+    pub backend: String,
+    pub acceleration: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub runtime_defaults: Option<RuntimeSettings>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuntimeSettings {
+    pub backend: String,
+    pub model: String,
+    pub model_id: String,
+    pub context: u32,
+    pub concurrency: u16,
+    pub kv_type: String,
+    /// Shared Main Text KV capacity in tokens; `0` means `auto`.
+    #[serde(default)]
+    pub kv_capacity: u32,
+    /// NInfer shared context budget in GiB; absent uses the tested 6 GiB, zero selects auto.
+    #[serde(default)]
+    pub context_capacity_gib: Option<u32>,
+    /// Speculative backend: `none`, or backend-specific (`mtp`, `dflash`, `dflash2`).
+    #[serde(default)]
+    pub spec: String,
+    /// Load Vision resources and accept media input (NInfer only).
+    #[serde(default)]
+    pub vision: bool,
+    /// Infernix: keep token embeddings in pinned host RAM instead of VRAM.
+    #[serde(default)]
+    pub embedding_host: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GenerationSettings {
+    pub max_tokens: u32,
+    pub temperature: f32,
+    pub top_k: u32,
+    pub top_p: f32,
+    pub min_p: f32,
+    pub presence_penalty: f32,
+    pub frequency_penalty: f32,
+    pub repeat_penalty: f32,
+    pub reasoning_effort: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Preset {
+    pub schema_version: u16,
+    pub name: String,
+    pub runtime: RuntimeSettings,
+    pub generation: GenerationSettings,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuntimeStatus {
+    pub phase: String,
+    pub backend: Option<String>,
+    pub model: Option<String>,
+    pub message: String,
+    pub preset: Option<Preset>,
+    /// When this panel last brought the runtime to "ready" (ISO-8601 UTC).
+    /// Requests served before this time cannot be attributed to this preset.
+    pub started_at: Option<String>,
+}
+
+impl Default for RuntimeStatus {
+    fn default() -> Self {
+        Self {
+            phase: "stopped".into(),
+            backend: None,
+            model: None,
+            message: "Runtime is offline".into(),
+            preset: None,
+            started_at: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BootstrapData {
+    pub engine_warnings: Vec<String>,
+    pub no_logs: bool,
+    pub models: BTreeMap<String, Vec<ModelInfo>>,
+    pub capabilities: &'static BTreeMap<String, crate::engines::Engine>,
+    pub presets: Vec<Preset>,
+    pub status: RuntimeStatus,
+    pub model_dir: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LaunchPlan {
+    pub program: String,
+    pub args: Vec<String>,
+    pub requires_restart: bool,
+    pub working_dir: Option<String>,
+}

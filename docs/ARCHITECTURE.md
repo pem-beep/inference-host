@@ -1,0 +1,52 @@
+# Architecture
+
+## Application boundaries
+
+```text
+Runtime -> typed Tauri commands -> model catalog, presets, launch plans
+                                -> runtime supervisor -> local engine
+                                -> model target configuration
+External clients -> active engine at 127.0.0.1:8080/v1
+```
+
+React owns the editor and tool screens. Rust discovers models, validates launch plans, manages processes, and updates configured client files when a runtime is ready. See `src-tauri/src/lib.rs` for the command entry points and `src-tauri/src/command_builder.rs` for engine-specific flags.
+
+## Windows, Docker and WSL 2
+
+The panel runs on Windows. Native engines run as Windows processes. NInfer runs in a Linux container through the Docker CLI. On the development machine, Docker Desktop uses its WSL 2 backend. Additional JSON definitions can also run local Docker images with a read-only single-file bind mount. The panel manages the container through Docker and reaches it through the published loopback port. This workflow works without a separate Ubuntu distribution or Ubuntu integration.
+
+An independently started server in WSL can be used as an external server if its OpenAI-compatible endpoint is reachable from Windows at `127.0.0.1:8080`. The panel does not currently start or supervise Linux processes directly through `wsl.exe`. A future WSL adapter would need to handle distribution selection, Linux model paths, readiness and shutdown of the owned Linux process.
+
+## Engine extensions
+
+See [Adding an inference engine](ENGINES.md) and the [tested example](../examples/engines/example.json). The desktop loads a single immutable snapshot in `src-tauri/src/engines/registry.rs`. The catalog, preset migration and command builder read that snapshot directly. Bootstrap sends the same entries to React. The browser preview reads only the built-in JSON.
+
+The engine modules have distinct responsibilities.
+
+| Change | Start here |
+| --- | --- |
+| Add a compatible server | One local JSON file based on [the examples](../examples/engines) |
+| Validate capabilities and resolve an executable | [engines.rs](../src-tauri/src/engines.rs) |
+| Add a shared argument token | [arguments.rs](../src-tauri/src/engines/arguments.rs) |
+| Change container mounts or flags | [docker.rs](../src-tauri/src/engines/docker.rs) |
+| Check how the editor and Rust agree | [check-engines.mjs](../scripts/check-engines.mjs) and [contract.rs](../src-tauri/src/engines/contract.rs) |
+
+Keep model-specific companions and nonstandard process setup in Rust adapters. Pass each argument directly to the process. Preview and Start must use the same launch planner.
+
+## Configuration domains
+
+Runtime settings select the backend, model, context, concurrency, KV cache, and speculative decoding. Start uses the current editor settings. Inspect validates the same settings and displays the resulting launch command.
+
+Generation settings such as temperature, response length, and reasoning effort apply to compatible server launches or explicitly configured client integrations. A saved preset contains both sets of settings and is identified by its backend and name. Loading a preset populates the editor for subsequent commands and requests.
+
+## Runtime state machine
+
+```text
+owned runtime:   stopped -> starting -> ready -> stopping -> stopped
+failure states:  starting, ready, or stopping -> failed
+external server: detected -> connected
+```
+
+The supervisor tracks the native process ID or NInfer container and saves reconnection information locally. On reopen it checks whether the recorded runtime is still present. A server discovered on port 8080 without a matching ownership record is shown as connected, with read-only runtime controls.
+
+Runtime displays command results and runtime logs independently. Monitor parses the same bounded log stream and polls GPU telemetry only while visible. Models groups matching engines by filename. Opening the NInfer volume view explicitly queries Docker.

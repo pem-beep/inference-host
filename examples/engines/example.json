@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "id": "Example",
+  "engine": {
+    "summary": "Native / GGUF",
+    "defaultContext": 8192,
+    "generationEfforts": ["none"],
+    "kvTypes": ["f16"],
+    "defaultKvType": "f16",
+    "specOptions": ["none"],
+    "defaultSpec": "none",
+    "cli": {
+      "extension": "gguf",
+      "metrics": "llama.cpp",
+      "env": "EXAMPLE_SERVER",
+      "args": [
+        "--model", "{model}",
+        "--alias", "{alias}",
+        "--host", "127.0.0.1",
+        "--port", "8080",
+        "--ctx-size", "{totalContext}",
+        "--parallel", "{concurrency}", "--metrics"
+      ]
+    }
+  }
+}

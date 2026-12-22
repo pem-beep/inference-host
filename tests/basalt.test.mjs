@@ -1,0 +1,15 @@
+import assert from "node:assert/strict";
+import { parseStatLine, visibleLogLines } from "../src/logstats.ts";
+const live = "[server] live | s1 tg=1676/16384 620.9t/s | total 621t/s";
+const done = "[server] s1 done  pp=33054/33021c 0.3s  tg=2493 630.9t/s acc=65% dl=3.4  ttft=0.3s  end=stop";
+assert.equal(parseStatLine(live).decode, 621);
+assert.deepEqual(visibleLogLines([live, done], false), [done]);
+const event = parseStatLine(done);
+assert.equal(event.ttftMs, 300);
+assert.equal(event.acceptance, 65);
+assert.equal(event.slot, 1);
+assert.equal(event.output, 2493);
+assert.equal(event.draftLength, 3.4);
+assert.equal(event.decode, 630.9);
+assert.ok(event.cachePct > 99);
+assert.equal(parseStatLine("[server] ready"), null);

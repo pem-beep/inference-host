@@ -1,0 +1,25 @@
+# Contributing
+
+Use a short-lived branch for each coherent change, for example `feat/docker-launch` or `fix/preset-recovery`. Keep executable paths and personal configuration in ignored files. For a new server, start with [the engine guide](docs/ENGINES.md). Use a JSON definition when it can express the complete launch.
+
+## Change and verification
+
+- Keep one behavior and its regression test together. Separate independent cleanup, formatting and generated artifacts.
+- Run `npm.cmd run check` for the UI tests, TypeScript check, Rust library tests and all bundled engine examples. Run `npm.cmd run check:engines -- .\engines.local` to test a private folder. Run `build.bat` for desktop changes and launch with `run.bat`. Use `git diff --check` before staging.
+- For a real engine or model update, verify startup, a generated response, stop and restart on compatible hardware. Report any skipped checks. The synthetic tests do not launch engines.
+- Before staging, run `npm.cmd run check:source`. It compares tracked and nonignored untracked paths with [the source manifest](scripts/source-files.json) and checks for common credential and machine path patterns. Review unexpected files individually. Keep private files ignored. Add only intended public files to the manifest.
+- After committing, `npm.cmd run export:source` builds a history-free ZIP and checksum from HEAD under `public-export/`. Inspect the extracted files, perform a separate secret scan, review licenses and test the extracted archive before distributing it.
+
+## Commits
+
+Use an imperative Conventional Commit subject such as `feat(engines): accept local Docker definitions`. Choose `feat`, `fix`, `refactor`, `test`, `docs`, `build`, `ci` or `chore`. Describe the reason, compatibility implications and migration in the body when useful. Include a `BREAKING CHANGE` footer for incompatible behavior.
+
+```powershell
+git status --short
+git add -- path/to/change path/to/test
+git diff --cached --check
+git diff --cached
+git commit
+```
+
+For pull requests, summarize user-visible behavior and verification. Include screenshots for interface changes after redacting private filenames and paths. Never commit local data, model binaries or credentials.

@@ -1,0 +1,98 @@
+export type Backend = string;
+
+export interface ModelInfo {
+  file: string;
+  id: string;
+  label: string;
+  backend: Backend;
+  acceleration: string | null;
+  runtimeDefaults?: RuntimeSettings;
+}
+
+export interface BackendCapability {
+  summary: string;
+  setupError?: string;
+  cli?: { metrics?: "basalt" | "llama.cpp" | null; extension: string; env: string; args: string[]; docker?: { image: string; gpu?: boolean } | null } | null;
+  defaultContext?: number | null;
+  defaultConcurrency?: number | null;
+  generationEfforts?: GenerationSettings["reasoningEffort"][] | null;
+  kvTypes: string[];
+  defaultKvType: string;
+  specOptions: string[];
+  defaultSpec: string;
+}
+
+export interface RuntimeSettings {
+  backend: Backend;
+  model: string;
+  modelId: string;
+  context: number;
+  concurrency: number;
+  kvType: string;
+  /** Shared KV capacity in tokens; 0 = auto. */
+  kvCapacity?: number;
+  /** NInfer context pool in GiB; 0 selects automatic sizing. */
+  contextCapacityGib?: number | null;
+  /** Speculative backend: "none" or backend-specific (mtp, dflash, dflash2). */
+  spec?: string;
+  /** Load Vision resources for NInfer; requires restart. */
+  vision?: boolean;
+  /** Infernix token embeddings in pinned host RAM; requires restart. */
+  embeddingHost?: boolean;
+}
+
+export interface GenerationSettings {
+  maxTokens: number;
+  temperature: number;
+  topK: number;
+  topP: number;
+  minP: number;
+  presencePenalty: number;
+  frequencyPenalty: number;
+  repeatPenalty: number;
+  reasoningEffort: "none" | "low" | "medium" | "high" | "xhigh";
+}
+
+export interface Preset {
+  schemaVersion: 1;
+  name: string;
+  runtime: RuntimeSettings;
+  generation: GenerationSettings;
+}
+
+export interface RuntimeStatus {
+  phase: "stopped" | "starting" | "ready" | "connected" | "stopping" | "failed";
+  backend: Backend | null;
+  model: string | null;
+  message: string;
+  preset: Preset | null;
+  /** When this panel last brought the runtime to "ready" (ISO-8601 UTC). */
+  startedAt: string | null;
+}
+
+export interface BootstrapData {
+  engineWarnings: string[];
+  noLogs: boolean;
+  models: Record<Backend, ModelInfo[]>;
+  capabilities: Record<Backend, BackendCapability>;
+  presets: Preset[];
+  status: RuntimeStatus;
+  modelDir: string;
+}
+
+export interface LaunchPlan {
+  program: string;
+  args: string[];
+  requiresRestart: boolean;
+  workingDir?: string | null;
+}
+
+/** Live GPU telemetry (nvidia-smi, GPU 0). Null fields when unavailable. */
+export interface GpuStats {
+  name: string;
+  utilization: number | null;
+  vramUsedMib: number | null;
+  vramTotalMib: number | null;
+  temperatureC: number | null;
+  powerW: number | null;
+}
