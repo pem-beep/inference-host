@@ -1,4 +1,4 @@
-name: Windows host
+name: Desktop host
 
 on:
   push:
@@ -19,10 +19,14 @@ jobs:
   check:
     # Recheck title and base changes, but skip PR description edits.
     if: github.event.action != 'edited' || github.event.changes.title || github.event.changes.base
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
     concurrency:
-      group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+      group: ${{ github.workflow }}-${{ matrix.os }}-${{ github.event.pull_request.number || github.ref }}
       cancel-in-progress: true
-    runs-on: windows-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
       CARGO_PROFILE_TEST_DEBUG: "0"
@@ -36,18 +40,27 @@ jobs:
           cache: npm
       - name: Check PR title or pushed commit subject
         env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_TITLE: ${{ github.event.pull_request.title || github.event.head_commit.message }}
+        run: npm run check:commit
+      - run: npm run check:source
+      - name: Install Linux desktop libraries
+        if: runner.os == 'Linux'
         run: |
-          if ($env:GITHUB_EVENT_NAME -eq "push") { Remove-Item Env:PR_TITLE -ErrorAction SilentlyContinue }
-          npm.cmd run check:commit
-      - run: npm.cmd run check:source
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev
       - name: Cache Rust dependencies for tests and release builds
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
           cache-bin: "false"
           save-if: ${{ github.event_name == 'push' }}
-      - run: npm.cmd ci
-      - run: npm.cmd run check
-      - run: .\build.bat
-      - run: npm.cmd run export:source
+      - run: npm ci
+      - run: npm run check
+      - name: Build Windows desktop
+        if: runner.os == 'Windows'
+        run: .\build.bat
+      - name: Build Linux desktop
+        if: runner.os == 'Linux'
+        run: npm run tauri build -- --no-bundle
+      - run: npm run export:source
