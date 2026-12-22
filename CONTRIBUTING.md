@@ -12,7 +12,7 @@ Use a short-lived branch for each coherent change, for example `feat/docker-laun
 
 ## Commits
 
-Use an imperative Conventional Commit subject such as `feat(engines): accept local Docker definitions`. Choose `feat`, `fix`, `refactor`, `test`, `docs`, `build`, `ci` or `chore`. Describe the reason, compatibility implications and migration in the body when useful. Include a `BREAKING CHANGE` footer for incompatible behavior.
+Use an imperative Conventional Commit subject such as `feat(engines): accept local Docker definitions`. Choose `feat`, `fix`, `perf`, `style`, `revert`, `refactor`, `test`, `docs`, `build`, `ci` or `chore`. Describe the reason, compatibility implications and migration in the body when useful. Include a `BREAKING CHANGE` footer for incompatible behavior.
 
 ```powershell
 git status --short
@@ -23,3 +23,9 @@ git commit
 ```
 
 For pull requests, summarize user-visible behavior and verification. Include screenshots for interface changes after redacting private filenames and paths. Never commit local data, model binaries or credentials.
+
+## Release notes
+
+Use the same format for PR titles. Squash merge using the reviewed title and preserve migration footers in the commit body. CI checks the PR title or the tip of a push. Run `npm.cmd run check:commit` locally for HEAD or pass a quoted subject after `--`.
+
+Run `npm.cmd run release:notes` with full Git history and tags. This prints a Markdown draft from non-merge commits since the highest reachable stable `vMAJOR.MINOR.PATCH` tag, including all history before the first tag. Use `!` before the colon or a separate `BREAKING CHANGE: ...` footer to flag migrations. Review the draft against the full commits, especially multiline migration instructions. Pick the version manually and align the package, Tauri and Cargo versions and lockfiles in a `chore(release)` commit. Tag and publish only with explicit approval.

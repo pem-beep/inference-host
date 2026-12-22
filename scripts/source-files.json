@@ -17,6 +17,8 @@
   "run.bat",
   "scripts/build.ps1",
   "scripts/check-engines.mjs",
+  "scripts/commits.mjs",
+  "scripts/commits.test.mjs",
   "scripts/dev.ps1",
   "scripts/env.example.ps1",
   "scripts/export-source.mjs",

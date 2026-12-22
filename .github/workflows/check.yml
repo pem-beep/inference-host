@@ -1,5 +1,8 @@
 name: Windows host
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
 permissions:
   contents: read
 jobs:
@@ -14,6 +17,12 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - name: Check PR title or pushed commit subject
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if ($env:GITHUB_EVENT_NAME -eq "push") { Remove-Item Env:PR_TITLE -ErrorAction SilentlyContinue }
+          npm.cmd run check:commit
       - run: npm.cmd ci
       - run: npm.cmd run check:source
       - run: npm.cmd run check
