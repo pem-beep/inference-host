@@ -20,6 +20,8 @@ pub struct ModelInfo {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub draft_present: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub projector_present: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub runtime_defaults: Option<RuntimeSettings>,
 }
 
