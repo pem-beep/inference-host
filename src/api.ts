@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   BootstrapData,
+  EngineImportPreview,
   GpuStats,
   LaunchPlan,
   Preset,
@@ -79,6 +80,18 @@ export async function loadBootstrap(): Promise<BootstrapData> {
 export async function pickSetupPath(folder: boolean): Promise<string | null> {
   if (!window.__TAURI_INTERNALS__) throw new Error("Open the desktop app to browse local files.");
   return invoke("pick_setup_path", { folder });
+}
+
+export function previewEngineImport(source: string): Promise<EngineImportPreview> {
+  return invoke("preview_engine_import", { source });
+}
+
+export function installEngine(source: string): Promise<string[]> {
+  return invoke("install_engine", { source });
+}
+
+export function removeEngine(id: string): Promise<string[]> {
+  return invoke("remove_engine", { id });
 }
 
 export async function saveSetup(changes: Record<string, string>): Promise<void> {

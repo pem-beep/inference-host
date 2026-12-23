@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { removeEngine } from "./api";
+import { EngineImport } from "./EngineImport";
 import { engineIds } from "./engines";
 import { Glyph } from "./Glyph";
 import type { BootstrapData, RuntimeStatus } from "./types";
@@ -29,53 +31,112 @@ export function visibleData(data: BootstrapData, hidden: string[], pinned?: stri
   };
 }
 
-export function ManageEngines({ all, visible, active, disabled, onChange }: {
+interface ManagerProps {
   all: BootstrapData;
   visible: BootstrapData;
   active: string | null;
   disabled: boolean;
+  canConfigure: boolean;
+  installed?: string[];
+  onInstalled: (ids: string[]) => void;
   onChange: (hidden: string[]) => void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [chosen, setChosen] = useState<string[]>([]);
+}
+
+export function ManageEngines(props: ManagerProps) {
+  const { all, disabled, canConfigure, installed, onInstalled, onChange } = props;
+  const [dialog, setDialog] = useState<"manage" | "import">();
   const [sessionOnly, setSessionOnly] = useState(false);
-  function save() {
-    const hidden = engineIds(all.capabilities).filter(id => !chosen.includes(id) && id !== active);
+  const pending = installed && (installed.some(id => !all.installedEngines?.includes(id))
+    || all.installedEngines?.some(id => !installed.includes(id)));
+  function save(hidden: string[]) {
     try {
       localStorage.setItem(key, JSON.stringify(hidden));
       setSessionOnly(false);
     } catch { setSessionOnly(true); }
     onChange(hidden);
-    setEditing(false);
+    setDialog(undefined);
   }
 
   return <>
-    <button className="manage-engines" type="button" disabled={disabled} onClick={() => {
-      setChosen(engineIds(visible.capabilities));
-      setEditing(true);
-    }}><Glyph name="sliders" size={15} />Manage engines</button>
+    <button className="manage-engines" type="button" disabled={disabled} onClick={() => setDialog("manage")}>
+      <Glyph name="sliders" size={15} />Manage engines</button>
+    {installed && <button className="manage-engines" type="button" disabled={!canConfigure || disabled}
+      title={canConfigure ? "Import a JSON definition" : "Stop the runtime to add an engine"}
+      onClick={() => setDialog("import")}><Glyph name="engines" size={15} />Add engine</button>}
+    {pending && <small className="engine-restart" role="status">Restart to apply</small>}
     {sessionOnly && <small role="status">Saved for this session only</small>}
-    {editing && <dialog className="preset-dialog engine-picker" aria-labelledby="engine-picker-title"
-      ref={node => { if (node && !node.open) node.showModal(); }} onClose={() => setEditing(false)}>
-      <div className="preset-dialog-header">
-        <h2 id="engine-picker-title">Manage engines</h2>
-        <button className="preset-close" type="button" aria-label="Close" onClick={() => setEditing(false)}>×</button>
-      </div>
-      <p>Choose which engines appear in Runtime, Models and Engines. Hidden engines keep their files and presets.</p>
-      {engineIds(all.capabilities).map(id => {
-        const cap = all.capabilities[id];
-        const checked = chosen.includes(id) || id === active;
-        return <label key={id}>
-          <input type="checkbox" checked={checked} disabled={id === active}
-            onChange={() => setChosen(checked ? chosen.filter(item => item !== id) : [...chosen, id])} />
-          <span><strong>{id}</strong><small>{id === "NInfer" ? (all.ninferDocker ? "Docker · " + all.ninferDocker.image : "Optional · Docker setup required") : cap.summary}</small></span>
-          {id === active && <small>In use</small>}
-        </label>;
-      })}
-      <div className="preset-dialog-actions">
-        {!chosen.length && <small role="alert">Select at least one engine.</small>}
-        <button type="button" className="primary" disabled={!chosen.length} onClick={save}>Save changes</button>
-      </div>
-    </dialog>}
+    {dialog === "import" && <EngineImport canConfigure={canConfigure} onInstalled={onInstalled} onClose={() => setDialog(undefined)} />}
+    {dialog === "manage" && <EnginePicker {...props} onChange={save} onClose={() => setDialog(undefined)} />}
   </>;
+}
+
+export function EnginePicker({ all, visible, active, installed, onInstalled, canConfigure, onChange, onClose }:
+  ManagerProps & { onClose: () => void }) {
+  const [chosen, setChosen] = useState(() => engineIds(visible.capabilities));
+  const [removing, setRemoving] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const ids = engineIds(all.capabilities);
+  const additions = installed?.filter(id => !ids.includes(id)) ?? [];
+
+  async function remove() {
+    if (!removing || !canConfigure || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      onInstalled(await removeEngine(removing));
+      setRemoving(undefined);
+    } catch (reason) {
+      setError(String(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <dialog className="preset-dialog engine-picker" aria-labelledby="engine-picker-title"
+      ref={node => { if (node && !node.open) node.showModal(); }} onClose={onClose}
+      onCancel={event => { if (busy) event.preventDefault(); }}>
+      <div className="preset-dialog-header">
+        <h2 id="engine-picker-title">{removing ? "Remove engine?" : "Manage engines"}</h2>
+        <button className="preset-close" type="button" aria-label="Close" disabled={busy} onClick={onClose}>×</button>
+      </div>
+      {removing ? <>
+        <p>This removes the imported definition for <strong>{removing}</strong>. Your presets, server and model files stay in place. Restart Inference Host to apply the change.</p>
+        {error && <p role="alert">{error}</p>}
+        <div className="preset-dialog-actions">
+          <button type="button" className="manage-engines" disabled={busy} onClick={() => setRemoving(undefined)}>Cancel</button>
+          <button type="button" className="remove-definition" disabled={busy || !canConfigure}
+            onClick={() => void remove()}>Remove definition</button>
+        </div>
+      </> : <>
+        <p>Choose which engines appear in Runtime, Models and Engines. Hidden engines keep their files and presets.</p>
+        {[...ids, ...additions].map(id => {
+          const checked = chosen.includes(id) || id === active;
+          const added = additions.includes(id);
+          const imported = installed?.includes(id);
+          const removed = all.installedEngines?.includes(id) && !imported;
+          const summary = id === "NInfer"
+            ? (all.ninferDocker ? `Docker · ${all.ninferDocker.image}` : "Optional · Docker setup required")
+            : all.capabilities[id]?.summary;
+          return <div className="engine-choice" key={id}>
+            <label>
+              <input type="checkbox" checked={added || checked} disabled={added || id === active}
+                onChange={() => setChosen(checked ? chosen.filter(item => item !== id) : [...chosen, id])} />
+              <span><strong>{id}</strong><small>
+                {added ? "Added · restart to load" : removed ? "Removed · restart to unload" : summary}
+              </small></span>
+            </label>
+            {id === active && <small>In use</small>}
+            {imported && <button type="button" className="preset-delete" disabled={!canConfigure || id === active}
+              aria-label={`Remove ${id} definition`} title={canConfigure ? "Remove imported definition" : "Stop the runtime to remove an engine"}
+              onClick={() => { setError(""); setRemoving(id); }}><Glyph name="trash" size={16} /></button>}
+          </div>;
+        })}
+        <div className="preset-dialog-actions">
+          {!chosen.length && <small role="alert">Select at least one engine.</small>}
+          <button type="button" className="primary" disabled={!chosen.length}
+            onClick={() => onChange(ids.filter(id => !chosen.includes(id) && id !== active))}>Save changes</button>
+        </div>
+      </>}
+    </dialog>;
 }
