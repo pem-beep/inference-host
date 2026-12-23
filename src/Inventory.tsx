@@ -279,6 +279,10 @@ function Capabilities({ id, engine, model, paths, ninfer }: {
       </>}
       {cli && <><p>Argument template</p><code className="launch-value">{cli.args.join(" ")}</code></>}
       {cli?.kvPoolFlag && <p>Optional KV reservation <code>{cli.kvPoolFlag}</code> accepts a token count or <code>full</code>.</p>}
+      {!!cli?.optionalArgs?.length && <>
+        <p>Optional arguments · set in Generation defaults</p>
+        <code className="launch-value">{cli.optionalArgs.map(pair => pair.join(" ")).join(" ")}</code>
+      </>}
     </details>
   </>;
 }

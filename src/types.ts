@@ -93,6 +93,7 @@ export interface BootstrapData {
   enginePaths?: Record<string, { path: string; exists: boolean }>;
   ninferDocker?: { image: string; volume: string; helperImage: string } | null;
   noLogs: boolean;
+  piConfigured?: boolean;
   models: Record<Backend, ModelInfo[]>;
   capabilities: Record<Backend, BackendCapability>;
   presets: Preset[];

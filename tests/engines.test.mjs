@@ -8,7 +8,11 @@ import {
   needsSetup,
   enginePathKey,
   generationEffortsFor,
+  generationBinding,
+  generationDefaults,
   kvSetting,
+  samplingWarnings,
+  setOverride,
   resolveEffort,
   settingsForStatus,
   speculationSetting,
@@ -24,6 +28,60 @@ test("the cache summary distinguishes a shared reservation, token capacity and G
   assert.equal(describe("NInfer", { contextCapacityGib: 0 }).value, "Auto");
   assert.equal(describe("llama.cpp", {}), undefined);
   assert.equal(describe("Strata", {}), undefined);
+});
+
+test("generation destinations match the five launch adapters and optional overrides", () => {
+  const data = panel();
+  const targets = (backend, fields) => fields.map(key => generationBinding(
+    defaultRuntime(data, backend), data.capabilities[backend], key).destination);
+  const fields = ["maxTokens", "temperature", "topK", "repeatPenalty", "reasoningEffort"];
+  assert.deepEqual(targets("Basalt", fields), ["Client limit", "Saved only", "Saved only", "Saved only", "Saved only"]);
+  assert.deepEqual(targets("llama.cpp", fields), ["Server", "Server", "Server", "Server", "Saved only"]);
+  assert.deepEqual(targets("Strata", fields), ["Client limit", "Config", "Config", "Config", "Saved only"]);
+  for (const id of ["Infernix", "NInfer"]) {
+    assert.deepEqual(targets(id, fields), ["Server", "Server", "Server", "Saved only", "Saved only"]);
+  }
+  const runtime = defaultRuntime(data, "Basalt");
+  const cap = data.capabilities.Basalt;
+  assert.equal(generationBinding(runtime, cap, "temperature", true).destination, "Pi config");
+  const selection = setOverride(runtime, "{temperature}", true);
+  assert.equal(generationBinding(selection, cap, "temperature").destination, "Server");
+  assert.equal(generationBinding(selection, cap, "topK").enabled, false);
+  assert.equal(generationBinding(runtime, cap, "temperature").enabled, false);
+  assert.deepEqual(setOverride(selection, "{temperature}", false).generationOverrides, []);
+  const restored = settingsForStatus(data, { preset: { runtime: selection, generation: generationDefaults } });
+  assert.deepEqual(restored.runtime.generationOverrides, ["{temperature}"]);
+  assert.equal(defaultRuntime(data, "llama.cpp").generationOverrides, undefined);
+});
+
+test("a local definition controls its own optional and fixed generation bindings", () => {
+  const cap = { ...example.engine, cli: { ...example.engine.cli, args: ["{model}", "--k", "{topK}"],
+    optionalArgs: [["--reason", "{reasoningEffort}"]] } };
+  const runtime = { backend: "Example" };
+  assert.equal(generationBinding(runtime, cap, "topK").destination, "Server");
+  assert.equal(generationBinding(runtime, cap, "reasoningEffort").optional, "--reason");
+  const selected = setOverride(runtime, "{reasoningEffort}", true);
+  assert.equal(generationBinding(selected, cap, "reasoningEffort").enabled, true);
+  assert.equal(generationBinding(selected, cap, "topP").destination, "Saved only");
+});
+
+test("warnings describe the reference build without clamping loaded presets", () => {
+  const at = (backend, topK) => samplingWarnings({ backend }, { ...generationDefaults, topK });
+  assert.deepEqual(at("NInfer", 20), []);
+  assert.match(at("NInfer", 21)[0], /20/);
+  assert.match(at("Infernix", 64)[0], /Muse/);
+  assert.deepEqual(at("llama.cpp", 64), []);
+  assert.deepEqual(at("Strata", 64), []);
+  const invalid = Object.freeze({ ...generationDefaults, topK: 0, topP: 0, frequencyPenalty: -1 });
+  assert.equal(samplingWarnings({ backend: "Strata" }, invalid).length, 3);
+  assert.deepEqual(samplingWarnings({ backend: "Basalt" }, invalid), []);
+  assert.match(samplingWarnings({ backend: "Basalt", generationOverrides: ["{topP}"] }, invalid)[0], /Top P/);
+});
+
+test("Glimmer without a requested drafter leaves the engine default", () => {
+  const runtime = { backend: "llama.cpp", spec: "none" };
+  const glimmer = { acceleration: "DFlash2", runtimeDefaults: runtime };
+  assert.equal(speculationSetting(runtime, previewCapabilities["llama.cpp"], glimmer), "Engine default");
 });
 
 test("first-run setup is limited to unconfigured desktop sessions", () => {

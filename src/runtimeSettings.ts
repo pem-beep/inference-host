@@ -3,6 +3,7 @@ import type {
   BackendCapability,
   BootstrapData,
   GenerationSettings,
+  GenerationToken,
   ModelInfo,
   RuntimeSettings,
   RuntimeStatus,
@@ -35,7 +36,7 @@ export function speculationSetting(
   const spec = runtime.spec || capability.defaultSpec;
   const glimmer = runtime.backend === "llama.cpp" && model?.runtimeDefaults?.backend === "llama.cpp";
   if ((capability.cli && !capability.cli.args.includes("{spec}") && !glimmer) ||
-      (runtime.backend === "NInfer" && spec === "none")) return "Engine default";
+      ((glimmer || runtime.backend === "NInfer") && spec === "none")) return "Engine default";
   if (runtime.backend === "Infernix" && spec !== "none") return spec.toUpperCase() + " (auto draft)";
   if (capability.cli && !glimmer) return spec;
   return specLabel(spec);
@@ -52,6 +53,66 @@ export const generationDefaults: GenerationSettings = {
   repeatPenalty: 1,
   reasoningEffort: "xhigh",
 };
+
+// CLI definitions are authoritative. Only the three custom adapters need
+// explicit mappings, matching command_builder.rs and strata.rs.
+export function generationBinding(
+  runtime: RuntimeSettings, cap: BackendCapability, field: keyof GenerationSettings, piConfigured = false,
+) {
+  const token: GenerationToken = `{${field}}`;
+  const optional = cap.cli?.optionalArgs?.find(([, value]) => value === token)?.[0];
+  const enabled = !!optional && !!runtime.generationOverrides?.includes(token);
+  const sampling = field !== "maxTokens" && field !== "reasoningEffort";
+  const id = runtime.backend;
+  const launch = cap.cli ? cap.cli.args.includes(token) || enabled
+    : (id === "Infernix" || id === "NInfer") && field !== "repeatPenalty" && field !== "reasoningEffort";
+  const destination = launch ? "Server"
+    : id === "Strata" && sampling ? "Config"
+    : field === "maxTokens" ? "Client limit"
+    : field === "temperature" && piConfigured ? "Pi config" : "Saved only";
+  return { token, optional, enabled, destination };
+}
+
+const generationLabels = {
+  maxTokens: "Maximum response", temperature: "Temperature", topP: "Top P",
+  minP: "Min P", topK: "Top K", reasoningEffort: "Reasoning effort",
+  presencePenalty: "Presence penalty", frequencyPenalty: "Frequency penalty", repeatPenalty: "Repeat penalty",
+};
+
+export function generationFields(
+  runtime: RuntimeSettings, cap: BackendCapability, generation: GenerationSettings, piConfigured = false,
+) {
+  return (Object.keys(generationLabels) as (keyof GenerationSettings)[]).map(key => ({
+    key, label: generationLabels[key],
+    value: key === "reasoningEffort" ? resolveEffort(generationEffortsFor(cap), generation.reasoningEffort) : generation[key],
+    ...generationBinding(runtime, cap, key, piConfigured),
+  }));
+}
+
+export function setOverride(runtime: RuntimeSettings, token: GenerationToken, enabled: boolean): RuntimeSettings {
+  const overrides = new Set(runtime.generationOverrides);
+  if (enabled) overrides.add(token);
+  else overrides.delete(token);
+  return { ...runtime, generationOverrides: [...overrides] };
+}
+
+// Warnings describe reviewed builds. Keep other builds and older presets usable.
+export function samplingWarnings(runtime: RuntimeSettings, g: GenerationSettings): string[] {
+  const warnings: string[] = [];
+  if (runtime.backend === "NInfer" && g.topK > 20)
+    warnings.push("NInfer accepts Top K from 0 to 20. Zero selects 20.");
+  if (runtime.backend === "Infernix" && g.topK > 20)
+    warnings.push("Infernix accepts Top K up to 20 for most models and 64 for Muse.");
+  if (runtime.backend === "Strata") {
+    if (g.topK < 1 || g.topK > 64) warnings.push("Strata requires Top K from 1 to 64.");
+    if (g.topP <= 0) warnings.push("Strata requires Top P above zero.");
+    if (g.presencePenalty < 0 || g.frequencyPenalty < 0)
+      warnings.push("Strata requires nonnegative presence and frequency penalties.");
+  }
+  if (runtime.backend === "Basalt" && runtime.generationOverrides?.includes("{topP}") && g.topP <= 0)
+    warnings.push("Basalt requires Top P above zero. Use 1 to disable the cutoff.");
+  return warnings;
+}
 
 export const formatTokens = (value: number) =>
   value >= 1024 ? `${Math.round(value / 1024)}K` : String(value);

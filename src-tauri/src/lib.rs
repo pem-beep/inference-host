@@ -67,6 +67,7 @@ async fn bootstrap(app: AppHandle, state: State<'_, AppState>) -> Result<Bootstr
         engine_warnings: warnings,
         engine_paths: engines::configured_paths(&paths),
         no_logs: state.runtime.no_logs().await,
+        pi_configured: !paths.pi_models.as_os_str().is_empty(),
         models,
         capabilities: engines::registry(),
         presets,

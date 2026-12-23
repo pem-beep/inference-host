@@ -52,6 +52,7 @@ export function EnginePanel({
     if (model)
       onRuntimeChange({
         ...(model.runtimeDefaults ?? (glimmer ? { ...runtime, spec: "none", vision: false } : runtime)),
+        generationOverrides: runtime.generationOverrides,
         kvPool: runtime.kvPool,
         model: model.file,
         modelId: model.id,

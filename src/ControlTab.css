@@ -13,6 +13,20 @@
 .runtime-phase:has(.ready,.connected) { color: var(--green); }
 .runtime-phase:has(.failed) { color: var(--red); }
 .runtime-message { color: var(--muted); font-size: 12px; margin: 0 0 12px; overflow-wrap: anywhere; }
+.generation-defaults { padding: 0; margin: 0; }
+.generation-defaults summary { display: flex; align-items: center; gap: 10px; list-style: none; padding: 19px 22px; }
+.generation-defaults summary svg:first-child { color: var(--accent); }
+.generation-defaults summary h2 { color: var(--ink); }
+.generation-defaults summary span { margin-left: auto; font-weight: 400; text-align: right; }
+.generation-defaults[open] summary svg:last-child { transform: rotate(90deg); }
+.generation-defaults .panel-body { padding-top: 0; }
+.generation-defaults .field-grid { gap: 16px 14px; }
+.generation-field { margin-bottom: 0; }
+.generation-field > span { flex-wrap: wrap; gap: 4px 8px; }
+.generation-field select:has(option[value=""]:checked) { color: var(--muted); }
+.generation-reset { padding: 0; border: 0; background: none; font-size: 12px; color: var(--accent); }
+.generation-reset:hover { text-decoration: underline; }
+.generation-warning { margin: 0 0 12px; color: var(--accent); font-size: 12px; line-height: 1.5; }
 .runtime-metrics { display: flex; gap: 0; margin: 0; flex-wrap: wrap; row-gap: 10px; }
 .runtime-metrics div { padding: 0 18px; border-left: 1px solid #ffffff21; }
 .runtime-metrics div:first-child { padding-left: 0; border: 0; }

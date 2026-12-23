@@ -6,7 +6,7 @@ Open **Runtime diagnostics → Inspect command** and compare the arguments with 
 
 ## Generation settings
 
-Existing presets keep their launch arguments. Only selected optional flags are added at launch.
+Existing presets keep their launch arguments. **Generation defaults → Add setting** adds an optional flag on the next launch. Choose **Remove** to omit that flag.
 
 All five reviewed servers accept `temperature` on chat completion requests. A client can send a different value on each request while the model stays loaded. For example, with a [Basalt server default](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/configuration/sampling.md) of 0.7, a request specifying 0.2 uses 0.2. The next request that omits temperature still uses 0.7. Inference Host connects clients directly to the engine and cannot change an answer already streaming.
 

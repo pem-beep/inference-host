@@ -19,14 +19,14 @@ const references = new Map([
   }],
   ["llama.cpp", {
     source: "llama.cpp 18e1bd7e5 · CLI help",
-    note: "DFlash2 requires a matching target and draft pair.",
+    note: "DFlash2 requires a matching target and draft pair. Set reasoning effort in Generation defaults to pass it to the chat template.",
   }],
 ]);
 
 export function engineReference(id: string, fast: boolean) {
   if (id === "llama.cpp" && fast) return {
     source: "llama.cpp f280b2698 · FastMTP CLI help",
-    note: "Lists draft-mtp and draft-dflash. This build omits draft-dflash2.",
+    note: "Lists draft-mtp and draft-dflash. This build omits draft-dflash2. Set reasoning effort in Generation defaults to pass it to the chat template.",
   };
   return references.get(id);
 }

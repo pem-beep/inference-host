@@ -42,7 +42,7 @@ export const guides: Guide[] = [
       ["Name the setup", "In Saved presets, enter a new name and select Save current. Include the task and context size so you can recognize it later."],
       ["Switch configurations", "Select a preset, check its details and load it. To apply new launch settings, stop the running server and start the selected configuration when your work is finished."],
     ],
-    tip: "Inspect command shows which settings the engine receives. A saved generation option may still need to be set in your client.",
+    tip: "Under Generation defaults, choose Add setting to set an optional value for the next launch. Remove restores the engine default. To change temperature between requests, set it in your client.",
   },
   {
     title: "Read the monitor", icon: "track", target: "track",

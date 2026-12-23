@@ -129,6 +129,7 @@ pub struct BootstrapData {
     pub engine_warnings: Vec<String>,
     pub engine_paths: BTreeMap<String, EnginePath>,
     pub no_logs: bool,
+    pub pi_configured: bool,
     pub models: BTreeMap<String, Vec<ModelInfo>>,
     pub capabilities: &'static BTreeMap<String, crate::engines::Engine>,
     pub presets: Vec<Preset>,
