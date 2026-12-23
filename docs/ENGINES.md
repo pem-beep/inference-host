@@ -34,6 +34,8 @@ The environment variables apply to this shell and its children. The validation c
 
 ## Version 1 reference
 
+For editor suggestions and inline errors, associate your JSON file with the [v1 schema](../schema/engine-v1.schema.json). In a definition under `engines.local/` in this checkout, add `"$schema": "../schema/engine-v1.schema.json"` next to `"version": 1`. The app ignores this editor hint. Omit it when sharing with v0.2.0 or earlier. The host also checks relationships such as whether a default belongs to its list of choices.
+
 The outer object contains `version` (1), `id` and `engine`. Start IDs with an ASCII letter and use letters, digits, dots, hyphens or underscores. The inner object has the same shape as one entry in [the built-in registry](../src/engines.json).
 
 | Field | Meaning |
