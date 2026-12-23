@@ -33,6 +33,9 @@ pub fn build(paths: &AppPaths, preset: &Preset) -> Result<LaunchPlan, String> {
     let capability = crate::engines::registry()
         .get(&runtime.backend)
         .ok_or_else(|| format!("Unsupported backend: {}", runtime.backend))?;
+    if capability.cli.is_none() && !runtime.controls.is_empty() {
+        return Err(format!("{} does not support custom controls. Remove them from this preset.", runtime.backend));
+    }
     if runtime.concurrency == 0 {
         return Err("Choose at least one concurrent slot.".into());
     }
@@ -901,6 +904,7 @@ mod tests {
                 vision: false,
                 embedding_host: false,
                 generation_overrides: Vec::new(),
+                controls: Default::default(),
             },
             generation: GenerationSettings {
                 max_tokens: 32768,

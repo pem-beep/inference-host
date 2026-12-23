@@ -138,6 +138,7 @@ pub fn discover(model_dir: &Path) -> Result<BTreeMap<String, Vec<ModelInfo>>, St
                 vision: model_dir.join(GLIMMER_VISION).is_file(),
                 embedding_host: false,
                 generation_overrides: Vec::new(),
+                controls: Default::default(),
             }),
         });
     }

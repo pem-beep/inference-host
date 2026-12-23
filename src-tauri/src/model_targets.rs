@@ -302,6 +302,7 @@ mod tests {
                 vision: false,
                 embedding_host: false,
                 generation_overrides: Vec::new(),
+                controls: Default::default(),
             },
             generation: GenerationSettings {
                 max_tokens: 32768,

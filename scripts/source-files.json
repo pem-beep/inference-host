@@ -61,6 +61,7 @@
   "src-tauri/src/engines.rs",
   "src-tauri/src/engines/arguments.rs",
   "src-tauri/src/engines/contract.rs",
+  "src-tauri/src/engines/controls.rs",
   "src-tauri/src/engines/docker.rs",
   "src-tauri/src/engines/preview.rs",
   "src-tauri/src/engines/installed.rs",
