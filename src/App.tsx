@@ -45,6 +45,8 @@ export default function App() {
     controller;
   const [storageBusy, setStorageBusy] = useState(false);
   const [dockerNames, setDockerNames] = useState<string[] | null>(null);
+  // Keep changes on disk separate from the running registry until restart.
+  const [installedEngines, setInstalledEngines] = useState<string[]>();
   const [tab, setTab] = useState<Tab>("control");
 
   // undefined only until the user has opened or dismissed first-run setup.
@@ -98,7 +100,8 @@ export default function App() {
           <h2><Glyph name={tab} size={23} />{tabs[tab]}</h2>
           {tab === "engines" ? <div className="engine-tools">
             {canConfigure && <button type="button" className="manage-engines" onClick={() => setSetup(true)}>Local setup</button>}
-            <ManageEngines all={all} visible={data} active={active} disabled={storageBusy} onChange={changeEngines} />
+            <ManageEngines all={all} visible={data} active={active} disabled={storageBusy} onChange={changeEngines}
+              canConfigure={canConfigure} installed={installedEngines ?? all.installedEngines} onInstalled={setInstalledEngines} />
           </div> : <div className="runtime-strip">
             <i className={`status-dot ${status.phase}`} />
             <span>{status.phase}</span>

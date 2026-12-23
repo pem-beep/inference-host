@@ -86,6 +86,7 @@
   "src/ControlTab.tsx",
   "src/DockerModels.css",
   "src/DockerModels.tsx",
+  "src/EngineImport.tsx",
   "src/Glyph.tsx",
   "src/Help.css",
   "src/Help.tsx",

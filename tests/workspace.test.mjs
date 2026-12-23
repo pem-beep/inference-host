@@ -13,6 +13,53 @@ function workspaceServer() {
   });
 }
 
+test("engine imports show launch arguments before trust and only managed definitions can be removed", async () => {
+  const server = await workspaceServer();
+  try {
+    const { ManageEngines, EnginePicker } = await server.ssrLoadModule("/src/ManageEngines.tsx");
+    const { EngineImport, ImportReview } = await server.ssrLoadModule("/src/EngineImport.tsx");
+    const { default: native } = await server.ssrLoadModule("/examples/engines/example.json");
+    const { default: docker } = await server.ssrLoadModule("/examples/engines/docker.json");
+    const all = {
+      installedEngines: [native.id],
+      capabilities: { Builtin: { summary: "Native" }, [native.id]: native.engine, Manual: docker.engine },
+    };
+    const props = { all, visible: all, installed: all.installedEngines, canConfigure: true };
+    const render = (Component, extra) => renderToStaticMarkup(createElement(Component, { ...props, ...extra }));
+    assert.match(render(ManageEngines), /Manage engines.*Add engine/s);
+    assert.doesNotMatch(render(ManageEngines, { installed: undefined }), /Add engine/);
+    assert.doesNotMatch(render(ManageEngines), /Restart to apply/);
+    assert.match(render(ManageEngines, { installed: [] }), /Restart to apply/);
+    assert.match(render(ManageEngines, { canConfigure: false }), /disabled=.*Stop the runtime to add/);
+    const entries = render(EnginePicker);
+    assert.match(entries, /Remove Example definition/);
+    assert.doesNotMatch(entries, /Remove (Builtin|Manual) definition/);
+    assert.match(render(EnginePicker, { canConfigure: false }), /disabled="" aria-label="Remove Example definition"/);
+    const changed = render(EnginePicker, { installed: ["NewEngine"] });
+    assert.match(changed, /Example.*Removed · restart to unload.*NewEngine.*Added · restart to load/s);
+    assert.doesNotMatch(changed, /Remove Example definition/);
+
+    const empty = render(EngineImport);
+    assert.match(empty, /accept="\.json".*Choose JSON file/s);
+    assert.doesNotMatch(empty, /Trust and add/);
+    const plan = { program: "server", args: ["--model", "test model.gguf", "<script>", "abc\u202edef"], workingDir: "bin" };
+    const review = render(ImportReview, { preview: {
+      ...native, engine: { ...native.engine, cli: { ...native.engine.cli, kvPoolFlag: "--pool" } },
+      plan, warnings: ["Shared executable"],
+    } });
+    assert.match(review, /EXAMPLE_SERVER.*Sample launch.*--model &quot;test model.gguf&quot;.*Working directory/s);
+    assert.match(review, /--temp \{temperature\}.*--pool.*role="alert">Shared executable/s);
+    assert.match(review, /abc\\u202edef/);
+    assert.doesNotMatch(review, /<script>/);
+    const container = render(ImportReview, { preview: { ...docker, plan, warnings: [] } });
+    assert.ok(container.includes(docker.engine.cli.docker.image));
+    assert.match(container, /GPU access/);
+    assert.doesNotMatch(container, /EXAMPLE_SERVER/);
+  } finally {
+    await server.close();
+  }
+});
+
 test("first-run setup guides local paths without masking locked or existing settings", async () => {
   const server = await workspaceServer();
   try {

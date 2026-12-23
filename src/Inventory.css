@@ -6,14 +6,42 @@
 .inventory code { overflow-wrap: anywhere; font-size: 12px; }
 .inventory [role=alert], .inventory [role=status], .storage-error { color: #ff997d; overflow-wrap: anywhere; }
 .manage-engines { border: 1px solid #434449; border-radius: 8px; background: var(--surface-2); padding: 9px 14px; font-weight: 600; font-size: 13px; }
-.manage-engines:hover { color: var(--accent); border-color: #70422e; }
+.manage-engines:hover:enabled { color: var(--accent); border-color: #70422e; }
+.engine-tools { flex-wrap: wrap; }
+.engine-restart { color: var(--accent); }
+.engine-tools .preset-dialog-header { align-items: center; }
+.engine-tools .preset-dialog-header h2 { margin: 0; font-size: 23px; }
+.engine-tools .preset-close { width: 32px; height: 32px; }
+.engine-tools .preset-close:hover:enabled { color: var(--ink); background: var(--surface-2); }
+.engine-tools [role=alert] { color: var(--accent); overflow-wrap: anywhere; }
 .engine-picker.preset-dialog { width: min(510px,calc(100vw - 32px)); }
-.engine-picker p { font-size: 14px; margin: 12px 0 20px; color: var(--muted); }
-.engine-picker label { display: flex; align-items: center; gap: 14px; padding: 14px 4px; border-top: 1px solid var(--line); cursor: pointer; }
+.engine-picker p { font-size: 14px; margin: 12px 0 20px; color: var(--muted); overflow-wrap: anywhere; }
+.engine-choice { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--line); }
+.engine-choice label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 14px 4px; cursor: pointer; }
+.engine-choice label:has(:disabled) { cursor: default; }
 .engine-picker input { flex: none; width: 17px; height: 17px; }
 .engine-picker span { flex: 1; overflow-wrap: anywhere; }
 .engine-picker small { display: block; margin-top: 3px; color: var(--muted); }
 .engine-picker .preset-dialog-actions { align-items: center; margin-top: 20px; }
+.engine-picker .remove-definition { border: 1px solid #733638; background: #3d2023; color: #ff9999; }
+.engine-picker .remove-definition:hover:enabled { border-color: var(--red); }
+.engine-import.preset-dialog { width: min(610px,calc(100vw - 32px)); padding: 0; border-radius: 14px; }
+.engine-import .preset-dialog-header { padding: 20px 24px 0; }
+.engine-import-body { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; padding: 20px 24px; overflow-wrap: anywhere; }
+.engine-import-file, .engine-import-summary { display: flex; align-items: center; gap: 12px; }
+.engine-import-file { justify-content: space-between; border: 1px dashed #45464d; border-radius: 10px; background: var(--paper); padding: 12px 14px; }
+.engine-import-file span, .engine-import p { color: var(--muted); font-size: 13px; }
+.engine-import-file button { flex: none; }
+.engine-import-summary svg, .storage-link svg { color: var(--accent); }
+.engine-import-summary h3 { font-size: 19px; }
+.engine-import pre { margin: 8px 0 0; white-space: pre-wrap; padding: 12px; max-height: 180px; overflow: auto;
+  background: var(--paper); border: 1px solid var(--line); border-radius: 8px; font-size: 12px; line-height: 1.6; user-select: text; }
+.engine-import code { font-size: 12px; }
+.engine-import details { margin: 0; }
+.engine-import [role=alert] { padding: 10px 12px; background: var(--tint); border-radius: 8px; }
+.engine-import [role=status] { font-size: 14px; }
+.engine-import strong { color: var(--ink); }
+.engine-import .preset-dialog-actions { padding: 16px 24px; background: var(--paper); border-top: 1px solid var(--line); }
 .engine-browser { display: grid; grid-template-columns: minmax(245px,26%) minmax(0,1fr); overflow: hidden; }
 .engine-nav { background: #131417; padding: 18px 14px; border-right: 1px solid var(--line); }
 .engine-nav-head { display: flex; justify-content: space-between; padding: 4px 14px 15px; color: var(--muted); font-size: 12px; }
@@ -35,7 +63,7 @@
 .engine-detail h3 { font-size: 28px; margin: 0 0 3px; }
 .engine-detail button.primary { border-radius: 8px; padding: 11px 16px; }
 .engine-detail :is(legend,h4) { display: flex; align-items: center; gap: 9px; font: 700 16px var(--font-display); margin: 0 0 12px; padding: 0; }
-.engine-detail :is(legend,h4) svg, .storage-link svg { color: var(--accent); }
+.engine-detail :is(legend,h4) svg { color: var(--accent); }
 .engine-detail fieldset { min-width: 0; margin: 0; padding: 0; border: none; }
 .engine-files { max-height: 280px; overflow: auto; border-radius: 10px; border: 1px solid var(--line); background: var(--paper); }
 .engine-files label { display: flex; align-items: center; padding: 14px 16px; cursor: pointer; gap: 12px; font-size: 14px; }

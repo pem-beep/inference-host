@@ -17,6 +17,7 @@ export interface BackendCapability {
     metrics?: "basalt" | "llama.cpp" | null;
     extension: string;
     env: string;
+    workingDir?: "bin" | "parent" | null;
     args: string[];
     /** Flag and generation token pairs validated by the Rust registry. */
     optionalArgs?: string[][];
@@ -87,6 +88,8 @@ export interface RuntimeStatus {
 }
 
 export interface BootstrapData {
+  /** Definitions managed by the desktop app when it last started. */
+  installedEngines?: string[];
   lockedKeys?: string[];
   modelDirExists?: boolean;
   engineWarnings: string[];
@@ -106,6 +109,13 @@ export interface LaunchPlan {
   args: string[];
   requiresRestart: boolean;
   workingDir?: string | null;
+}
+
+export interface EngineImportPreview {
+  id: string;
+  engine: BackendCapability;
+  plan: LaunchPlan;
+  warnings: string[];
 }
 
 /** Live GPU telemetry (NVML, GPU 0). Null fields when unavailable. */
