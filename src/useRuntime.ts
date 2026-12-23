@@ -1,11 +1,13 @@
 import { activeBackend, initialHidden, visibleData } from "./ManageEngines";
 import { servedModels } from "./clientConfigs";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
   loadBootstrap,
   deletePreset,
+  openEditor,
   previewLaunch,
   refreshRuntime,
+  rememberEditor,
   savePreset,
   startRuntime,
   stopRuntime,
@@ -74,6 +76,7 @@ export function useRuntime() {
   const [error, setError] = useState("");
   const [pendingActions, setPendingActions] = useState(0);
   const [presetBusy, setPresetBusy] = useState(false);
+  const editor = useRef<{ epoch: number; revision: number } | null>(null);
   const logsRef = useRef<string[]>([]);
   const muted = useRef(true);
   const logTimer = useRef<number | undefined>(undefined);
@@ -112,11 +115,13 @@ export function useRuntime() {
           unlisten();
           return;
         }
-        const panel = await loadPanel();
+        const [panel, session] = await Promise.all([loadPanel(), openEditor()]);
         if (disposed) return;
         const currentStatus = liveStatus ?? panel.data.status;
         const preference = initialHidden(panel.data);
-        const restored = settingsForStatus(visibleData(panel.data, preference, activeBackend(currentStatus)), currentStatus);
+        const visible = visibleData(panel.data, preference, activeBackend(currentStatus));
+        const restored = settingsForStatus(visible, currentStatus, session?.draft);
+        if (session) editor.current = { epoch: session.epoch, revision: 0 };
         setHidden(preference);
         setData(panel.data);
         setStatus(currentStatus);
@@ -143,6 +148,17 @@ export function useRuntime() {
       unlisten?.();
     };
   }, []);
+
+  // Send edits only. Status and telemetry updates must not write to the draft.
+  const remember = useEffectEvent((preset: Preset) => {
+    const current = editor.current;
+    if (!current) return;
+    void rememberEditor(current.epoch, ++current.revision, { preset, startedAt: status.startedAt })
+      .catch(() => { /* Keep the previous valid draft during incomplete numeric edits. */ });
+  });
+  useEffect(() => {
+    if (runtime) remember({ schemaVersion: 1, name: presetName, runtime, generation });
+  }, [runtime, generation, presetName]);
 
   const draft = useMemo<Preset | null>(() => runtime && data ? ({
     schemaVersion: 1,

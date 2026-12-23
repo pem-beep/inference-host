@@ -88,6 +88,12 @@ export interface Preset {
   generation: GenerationSettings;
 }
 
+export interface EditorDraft {
+  preset: Preset;
+  /** Identifies the running session at the time of the edit. */
+  startedAt: string | null;
+}
+
 export interface RuntimeStatus {
   phase: "stopped" | "starting" | "ready" | "connected" | "stopping" | "failed";
   backend: Backend | null;
