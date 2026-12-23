@@ -9,6 +9,7 @@ import {
 } from "../runtimeSettings";
 import type { BootstrapData, RuntimeSettings } from "../types";
 import { Field, Panel } from "../ui";
+import { EngineControls } from "./EngineControls";
 
 export function EnginePanel({
   data,
@@ -53,6 +54,7 @@ export function EnginePanel({
       onRuntimeChange({
         ...(model.runtimeDefaults ?? (glimmer ? { ...runtime, spec: "none", vision: false } : runtime)),
         generationOverrides: runtime.generationOverrides,
+        controls: runtime.controls,
         kvPool: runtime.kvPool,
         model: model.file,
         modelId: model.id,
@@ -282,6 +284,7 @@ export function EnginePanel({
             <small>Basalt selects the drafter at startup. Monitor shows draft acceptance.</small>}
         </Field>
       </div>
+      <EngineControls controls={cli?.controls} runtime={runtime} onRuntimeChange={onRuntimeChange} />
     </Panel>
   );
 }

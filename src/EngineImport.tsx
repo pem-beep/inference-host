@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { installEngine, previewEngineImport } from "./api";
 import { Glyph } from "./Glyph";
-import type { EngineImportPreview } from "./types";
+import type { EngineControl, EngineImportPreview } from "./types";
 
 // Show the boundaries of arguments with spaces, quotes or control characters.
 function argument(value: string) {
@@ -10,12 +10,24 @@ function argument(value: string) {
     char => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
 
+function controlArgument(control: EngineControl) {
+  if (control.type === "boolean") return "· switch";
+  if (control.type === "choice") return `<${control.options.map(argument).join(" | ")}>`;
+  const parts: string[] = [control.type];
+  if (control.min !== undefined) parts.push(`min ${control.min}`);
+  if (control.max !== undefined) parts.push(`max ${control.max}`);
+  return `<${parts.join(", ")}>`;
+}
+
 export function ImportReview({ preview }: { preview: EngineImportPreview }) {
   const { id, engine, plan, warnings } = preview;
   const cli = engine.cli;
   if (!cli) return <p role="alert">Missing launch arguments in this definition.</p>;
   const optional = (cli.optionalArgs ?? []).map(([flag, token]) => `${argument(flag)} ${token}`);
   if (cli.kvPoolFlag) optional.push(`${argument(cli.kvPoolFlag)} <tokens | full>`);
+  for (const control of cli.controls ?? []) {
+    optional.push(`${argument(control.flag)} ${controlArgument(control)} · ${argument(control.label)}`);
+  }
   return <>
     <div className="engine-import-summary">
       <Glyph name={cli.docker ? "models" : "terminal"} size={20} />

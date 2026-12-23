@@ -133,7 +133,9 @@ export default function App() {
             return;
           }
           const model = data.models[backend].find((item) => item.file === file);
-          controller.setRuntime(defaultRuntime(data, backend, model));
+          const selected = defaultRuntime(data, backend, model);
+          if (runtime.backend === backend) selected.controls = runtime.controls;
+          controller.setRuntime(selected);
           controller.setPresetName("");
           setTab("control");
         }}

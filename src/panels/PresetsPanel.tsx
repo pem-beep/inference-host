@@ -28,6 +28,11 @@ function PresetDetails({ data, preset, onClose, onApply }: { data: BootstrapData
       data.models[r.backend]?.find(model => model.file === r.model))], ["Vision", r.vision ? "On" : "Off"],
     ["Token embeddings", r.backend === "Infernix" && r.embeddingHost ? "Host RAM" : "GPU / default"],
   ];
+  for (const [id, value] of Object.entries(r.controls ?? {})) {
+    const control = data.capabilities[r.backend].cli?.controls?.find(item => item.id === id);
+    const label = control ? `${control.label} · ${control.flag}` : `${id} · Unavailable`;
+    rows.push([label, typeof value === "boolean" ? (value ? "Send flag" : "Omit flag") : String(value)]);
+  }
   for (const field of generationFields(r, data.capabilities[r.backend], g, data.piConfigured)) {
     if (field.destination === "Saved only") continue;
     const value = field.key === "maxTokens" ? `${g.maxTokens.toLocaleString()} tokens` : field.value;
