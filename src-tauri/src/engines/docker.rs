@@ -50,7 +50,7 @@ impl Docker {
             "--rm".into(),
             "-d".into(),
             "--label".into(),
-            "llm-control-panel.managed=true".into(),
+            "inference-host.managed=true".into(),
             "-p".into(),
             "127.0.0.1:8080:8080".into(),
             "--mount".into(),

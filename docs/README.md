@@ -16,7 +16,7 @@ sudo apt-get install -y build-essential pkg-config libwebkit2gtk-4.1-dev \
   libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev
 npm ci
 npm run tauri build -- --no-bundle
-./src-tauri/target/release/llm-control-panel
+./src-tauri/target/release/inference-host
 ```
 
 If you set `CARGO_TARGET_DIR`, run the executable from its `release` subdirectory. Open the app as your desktop user. In **Local setup**, choose a folder with a GGUF file and select a Linux build of `llama-server` with execute permission. Save the paths and start the model in **Runtime**. Check the model ID with **Test endpoint**, then send a short request from a client.

@@ -260,5 +260,5 @@ pub fn run() {
             stop_runtime,
         ])
         .run(tauri::generate_context!())
-        .expect("failed to run LLM Control");
+        .expect("failed to run Inference Host");
 }
