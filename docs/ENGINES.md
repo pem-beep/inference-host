@@ -48,7 +48,7 @@ The outer object contains `version` (1), `id` and `engine`. Start IDs with an AS
 | `cli.workingDir` | Optional `bin` for the executable directory or `parent` for its parent. Otherwise inherit the panel's working directory |
 | `cli.metrics` | Optional numeric metrics format, `llama.cpp` or `basalt`. Omit for engines without a compatible endpoint. |
 | `cli.args` | An array of individual arguments. Include `{model}` and use a separate string for each flag and value |
-| `cli.optionalArgs` | Optional list of flag and generation token pairs. The host omits each pair until the preset explicitly selects it. |
+| `cli.optionalArgs` | Optional list of flag and generation token pairs. The host omits each pair until the user sets a value in **Generation defaults**. |
 | `cli.kvPoolFlag` | Optional flag for a shared KV reservation, such as Basalt’s `--kv-pool`. Use only for servers that accept a positive token count or `full` and allocate dynamically when omitted. |
 
 The metrics format selects a built-in parser and a fixed endpoint on the managed loopback server. It accepts no custom URLs. For llama-server use `"metrics": "llama.cpp"` and include `"--metrics"` in the argument list, as in both examples. Remove both for servers without that option. Basalt uses `/metrics?format=prometheus`. Check Monitor during a request to confirm token speed. The engine ID has no effect on metrics selection.

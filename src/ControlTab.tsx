@@ -49,6 +49,9 @@ export function ControlTab({
           />
           <GenerationPanel
             capability={data.capabilities[runtime.backend]}
+            piConfigured={data.piConfigured}
+            runtime={runtime}
+            onRuntimeChange={controller.setRuntime}
             generation={generation}
             onGenerationChange={controller.setGeneration}
           />

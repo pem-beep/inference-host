@@ -70,6 +70,10 @@ The top panel shows the running server. The editor below holds the settings for 
 
 For Basalt, leave **KV reservation** on **Dynamic** to let the cache grow with conversations. **Reserve tokens** sets the minimum allocation shared across slots. **Reserve all** allocates the entire pool at launch. **Context per session** still sets the limit for each conversation. Infernix takes a capacity in tokens and NInfer takes a shared budget in GiB. Clear either numeric field for automatic sizing.
 
+Open **Generation defaults** and choose **Add setting** to specify an optional value such as temperature. **Remove** returns that setting to the engine. The host applies changes on the next launch. To change temperature without restarting, set it in your client for the next request.
+
+In preset details, **Server** values go into the launch command and **Config** values go into Strata’s generated configuration. **Client limit** supplies output limits to compatible client configurations. The optional Pi writer also copies the saved temperature, even when the server uses its default. See [generation settings by engine](COMPATIBILITY.md#generation-settings) for supported ranges.
+
 In this example, the Coding preset gives Basalt a 128K context and a 16K output limit. The pack includes DFlash2 and MTP. **Engine default** means Basalt chooses the drafter.
 
 ![Full Runtime page showing the running model, engine settings, saved presets and generation controls](images/runtime-full.png)

@@ -1,6 +1,6 @@
 import { Glyph } from "../Glyph";
 import { useEffect, useRef, useState } from "react";
-import { formatTokens, kvSetting, speculationSetting } from "../runtimeSettings";
+import { formatTokens, generationFields, kvSetting, speculationSetting } from "../runtimeSettings";
 import type { BootstrapData, Backend, GenerationSettings, Preset, RuntimeSettings } from "../types";
 import { Panel } from "../ui";
 
@@ -27,11 +27,12 @@ function PresetDetails({ data, preset, onClose, onApply }: { data: BootstrapData
     ["Speculation setting", speculationSetting(r, data.capabilities[r.backend],
       data.models[r.backend]?.find(model => model.file === r.model))], ["Vision", r.vision ? "On" : "Off"],
     ["Token embeddings", r.backend === "Infernix" && r.embeddingHost ? "Host RAM" : "GPU / default"],
-    ["Max output", `${g.maxTokens.toLocaleString()} tokens`], ["Temperature", String(g.temperature)],
-    ["Top K", String(g.topK)], ["Top P", String(g.topP)], ["Min P", String(g.minP)],
-    ["Presence penalty", String(g.presencePenalty)], ["Frequency penalty", String(g.frequencyPenalty)],
-    ["Repeat penalty", String(g.repeatPenalty)], ["Reasoning effort", g.reasoningEffort],
   ];
+  for (const field of generationFields(r, data.capabilities[r.backend], g, data.piConfigured)) {
+    if (field.destination === "Saved only") continue;
+    const value = field.key === "maxTokens" ? `${g.maxTokens.toLocaleString()} tokens` : field.value;
+    rows.push([field.label, `${value} · ${field.destination}`]);
+  }
   return (
     <dialog ref={dialog} className="preset-dialog" aria-labelledby="preset-dialog-title" onClose={onClose}>
       <div className="preset-dialog-header"><h2 id="preset-dialog-title">{preset.name}</h2><button type="button" className="preset-close" onClick={onClose} aria-label="Close preset details">×</button></div>

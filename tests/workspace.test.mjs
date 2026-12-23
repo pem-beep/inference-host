@@ -124,6 +124,23 @@ test("production workspace exposes hosting and storage controls", async () => {
     assert.doesNotMatch(edit("Strata", {}), /KV capacity|KV reservation/);
     assert.doesNotMatch(engine, />OFF</);
     assert.doesNotMatch(engine, /Qwen4-35B-A3B/);
+    const { GenerationPanel } = await server.ssrLoadModule("/src/panels/GenerationPanel.tsx");
+    const { generationDefaults } = await server.ssrLoadModule("/src/runtimeSettings.ts");
+    const generation = (backend, generationOverrides) => renderToStaticMarkup(createElement(GenerationPanel, {
+      runtime: { backend, generationOverrides }, generation: generationDefaults, capability: data.capabilities[backend],
+    }));
+    const old = generation("Basalt");
+    assert.match(old, /Client limit/);
+    assert.match(old, /<details class="panel generation-defaults"><summary>.*16K output/s);
+    assert.match(old, /Add setting.*Temperature · 0.7.*Reasoning effort/s);
+    assert.doesNotMatch(old, /type="checkbox"|id="generation-temperature"|Engine default/);
+    const explicit = generation("Basalt", ["{temperature}"]);
+    assert.match(explicit, /aria-label="Remove Temperature override"/);
+    assert.doesNotMatch(explicit, /option value="temperature"|id="generation-topP"/);
+    assert.match(explicit, /id="generation-temperature"[^>]*value="0.7"/);
+    assert.match(generation("Strata"), /id="generation-temperature"[^>]*value="0.7"/);
+    assert.doesNotMatch(generation("Infernix"), /generation-repeatPenalty|generation-reasoningEffort/);
+    assert.doesNotMatch(generation("NInfer"), /type="checkbox"|Engine default|Add setting/);
     const { speculationSetting } = await server.ssrLoadModule("/src/runtimeSettings.ts");
     assert.equal(speculationSetting({ backend: "Infernix", spec: "none" }, data.capabilities.Infernix), "OFF");
     assert.equal(speculationSetting({ backend: "NInfer", spec: "none" }, data.capabilities.NInfer), "Engine default");
@@ -154,6 +171,7 @@ test("production workspace exposes hosting and storage controls", async () => {
     assert.match(models, /Rescan files/);
     assert.match(native, /Inference Host controls/);
     assert.match(native, /Reference build .*Basalt 0\.11\.0/);
+    assert.match(native, /Optional arguments.*Generation defaults.*--repetition-penalty.*--reasoning-effort/s);
     assert.doesNotMatch(native, /defaults to DFlash2/);
     const missing = renderToStaticMarkup(createElement(Inventory, {
       tab: "engines", data: { ...data, enginePaths: { INFERNIX_SERVER: { path: "missing.exe", exists: false } } },
