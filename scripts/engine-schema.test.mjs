@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import docker from "../examples/engines/docker.json" with { type: "json" };
+import native from "../examples/engines/example.json" with { type: "json" };
+import schema from "../schema/engine-v1.schema.json" with { type: "json" };
+import { generationDefaults } from "../src/runtimeSettings.ts";
+
+test("schema completions match the launcher's tokens and the editor's generation fields", () => {
+  const rust = readFileSync(new URL("../src-tauri/src/engines/arguments.rs", import.meta.url), "utf8");
+  const tokens = [...rust.matchAll(/serde\(rename\s*=\s*"(\{\w+\})"\)/g)].map(match => match[1]);
+  const { runtimeToken, generationToken } = schema.definitions;
+  assert.deepEqual([...runtimeToken.enum, ...generationToken.enum].sort(), tokens.sort());
+  assert.deepEqual([...generationToken.enum].sort(), Object.keys(generationDefaults).map(key => "{" + key + "}").sort());
+});
+
+test("engine schema validates native and Docker files and requires a binding for each choice", t => {
+  const cases = [];
+  function check(label, valid, file, edit = () => {}) {
+    const copy = structuredClone(file);
+    edit(copy.engine, copy.engine.cli);
+    cases.push({ label, valid, json: JSON.stringify(copy) });
+  }
+  check("native example", true, native);
+  check("Docker example", true, docker);
+  check("editor reference", true, { ...native, $schema: "../schema/engine-v1.schema.json" });
+  check("unknown property", false, { ...native, typo: "unknown" });
+  check("wrong version", false, { ...native, version: 2 });
+  check("both launch methods", false, docker, (_, cli) => cli.env = "ALT_SERVER");
+  check("working directory in Docker", false, docker, (_, cli) => cli.workingDir = "parent");
+  check("Docker option as image", false, docker, (_, cli) => cli.docker.image = "--privileged");
+  check("missing model", false, native, (_, cli) => cli.args = ["--alias", "{alias}"]);
+  check("embedded token", false, native, (_, cli) => cli.args.push("--alias={alias}"));
+  check("unknown token", false, native, (_, cli) => cli.args.push("{temprature}"));
+  check("invalid optional pair", false, native, (_, cli) => cli.optionalArgs = [["--kv", "{kv}"]]);
+  check("invalid reservation flag", false, native, (_, cli) => cli.kvPoolFlag = "--kv-pool full");
+  check("missing KV binding", false, native, engine => engine.kvTypes.push("q8"));
+  check("missing speculation binding", false, docker, engine => engine.specOptions.push("mtp"));
+  check("both bindings", true, native, (engine, cli) => {
+    engine.kvTypes.push("q8");
+    engine.specOptions.push("mtp");
+    cli.args.push("--cache", "{kv}", "--spec", "{spec}");
+    cli.kvPoolFlag = "--kv-pool";
+  });
+
+  // Use the runner's built-in JSON Schema validator without adding an npm dependency.
+  const command = [
+    "if ($PSVersionTable.PSVersion -lt [version]'7.4') { exit 77 }",
+    "$schema = Get-Content -Raw -LiteralPath schema/engine-v1.schema.json",
+    "$cases = [Console]::In.ReadToEnd() | ConvertFrom-Json",
+    "$cases | ForEach-Object { Test-Json -Json $_ -Schema $schema -ErrorAction SilentlyContinue } | ConvertTo-Json -Compress",
+  ].join("; ");
+  const run = spawnSync("pwsh", ["-NoProfile", "-NonInteractive", "-Command", command], {
+    cwd: new URL("../", import.meta.url), encoding: "utf8", input: JSON.stringify(cases.map(c => c.json)),
+  });
+  if (run.error?.code === "ENOENT" || run.status === 77) return t.skip("Requires PowerShell 7.4+");
+  if (run.error) throw run.error;
+  assert.equal(run.status, 0, run.stderr);
+  const results = JSON.parse(run.stdout);
+  cases.forEach(({ label, valid }, index) => assert.equal(results[index], valid, label));
+});

@@ -1,0 +1,133 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Inference Host engine definition v1",
+  "description": "One native or Docker server. The host also checks ID collisions, defaults against their choices, and conflicting optional arguments.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "id", "engine"],
+  "properties": {
+    "$schema": { "type": "string", "description": "Optional editor schema reference. Inference Host does not fetch it." },
+    "version": { "const": 1 },
+    "id": {
+      "description": "Choose a unique engine ID. Keep its spelling and case stable so existing presets can find it.",
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9._-]*$",
+      "not": { "enum": ["constructor", "prototype"] }
+    },
+    "engine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["summary", "kvTypes", "defaultKvType", "specOptions", "defaultSpec", "cli"],
+      "properties": {
+        "summary": { "type": "string", "pattern": "\\S", "examples": ["Native / GGUF"] },
+        "defaultContext": {
+          "description": "Tokens per session. Use {totalContext} for a server expecting one budget across all slots.",
+          "type": "integer", "minimum": 1, "maximum": 4294967295, "default": 65536
+        },
+        "defaultConcurrency": {
+          "description": "Number of simultaneous sessions.",
+          "type": "integer", "minimum": 1, "maximum": 65535, "default": 1
+        },
+        "generationEfforts": {
+          "description": "Reasoning choices accepted by the server. Bind {reasoningEffort} to pass the selected value.",
+          "type": "array", "minItems": 1,
+          "items": { "enum": ["none", "low", "medium", "high", "xhigh"] },
+          "default": ["low", "medium", "high", "xhigh"]
+        },
+        "benchmarkEfforts": { "description": "Legacy field. Ignored by the host." },
+        "kvTypes": {
+          "description": "KV cache formats. Multiple formats require {kv} in cli.args.",
+          "allOf": [{ "$ref": "#/definitions/choices" }],
+          "examples": [["f16"]]
+        },
+        "defaultKvType": { "type": "string", "pattern": "\\S", "description": "One of the values in kvTypes." },
+        "specOptions": {
+          "description": "Speculation modes. Multiple modes require {spec} in cli.args.",
+          "allOf": [{ "$ref": "#/definitions/choices" }],
+          "examples": [["none"]]
+        },
+        "defaultSpec": { "type": "string", "pattern": "\\S", "description": "One of the values in specOptions." },
+        "cli": { "$ref": "#/definitions/cli" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kvTypes": { "minItems": 2 } } },
+          "then": { "properties": { "cli": { "properties": { "args": { "contains": { "const": "{kv}" } } } } } }
+        },
+        {
+          "if": { "properties": { "specOptions": { "minItems": 2 } } },
+          "then": { "properties": { "cli": { "properties": { "args": { "contains": { "const": "{spec}" } } } } } }
+        }
+      ]
+    }
+  },
+  "definitions": {
+    "choices": {
+      "type": "array", "minItems": 1, "uniqueItems": true,
+      "items": { "type": "string", "pattern": "\\S" }
+    },
+    "flag": { "type": "string", "pattern": "^-+[^-\\s={}\\u0000][^\\s={}\\u0000]*$" },
+    "runtimeToken": {
+      "enum": ["{model}", "{alias}", "{context}", "{totalContext}", "{concurrency}", "{kv}", "{spec}"]
+    },
+    "generationToken": {
+      "enum": [
+        "{maxTokens}", "{temperature}", "{topK}", "{topP}", "{minP}",
+        "{presencePenalty}", "{frequencyPenalty}", "{repeatPenalty}", "{reasoningEffort}"
+      ]
+    },
+    "cli": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["extension", "args"],
+      "oneOf": [{ "required": ["env"] }, { "required": ["docker"] }],
+      "dependencies": { "workingDir": ["env"] },
+      "properties": {
+        "extension": { "type": "string", "pattern": "^[a-z0-9]+$", "description": "One lowercase file extension without the dot." },
+        "env": {
+          "description": "Native executable setting. Pick the file in Local setup or set this environment variable.",
+          "type": "string", "pattern": "^[A-Z0-9_]*_SERVER$", "examples": ["EXAMPLE_SERVER"]
+        },
+        "workingDir": {
+          "description": "Run from the executable directory (bin) or its parent. Omit to inherit the host's working directory.",
+          "enum": ["bin", "parent"]
+        },
+        "docker": {
+          "description": "Run a local Docker image instead of a native executable. The host mounts the model read-only.",
+          "type": "object", "additionalProperties": false, "required": ["image"],
+          "properties": {
+            "image": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._/:@-]*$" },
+            "gpu": { "type": "boolean", "default": false, "description": "Pass --gpus all to Docker." }
+          }
+        },
+        "metrics": { "enum": ["llama.cpp", "basalt"], "description": "Choose a supported numeric metrics format or omit this field." },
+        "args": {
+          "description": "One argument per string. Include {model} as a separate argument. Leave shell quoting to the host.",
+          "type": "array",
+          "contains": { "const": "{model}" },
+          "items": {
+            "oneOf": [
+              { "$ref": "#/definitions/runtimeToken" },
+              { "$ref": "#/definitions/generationToken" },
+              { "type": "string", "pattern": "^[^{}\\u0000]*$" }
+            ]
+          }
+        },
+        "optionalArgs": {
+          "description": "The host appends each flag and value only when the preset overrides that setting. Keep both distinct from args and other pairs.",
+          "type": "array", "uniqueItems": true,
+          "items": {
+            "type": "array", "minItems": 2, "maxItems": 2,
+            "items": [{ "$ref": "#/definitions/flag" }, { "$ref": "#/definitions/generationToken" }]
+          },
+          "examples": [[["--temp", "{temperature}"]]]
+        },
+        "kvPoolFlag": {
+          "description": "Optional shared KV reservation flag. The server must accept a token count or full, and allocate dynamically when omitted.",
+          "allOf": [{ "$ref": "#/definitions/flag" }],
+          "examples": ["--kv-pool"]
+        }
+      }
+    }
+  }
+}

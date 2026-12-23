@@ -13,6 +13,9 @@ struct Builtins {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct LocalFile {
+    // Editor hint only. Never fetch a schema or follow paths from the file.
+    #[serde(rename = "$schema", default)]
+    _schema: String,
     version: u32,
     id: String,
     engine: Engine,
@@ -99,6 +102,7 @@ impl Registry {
             version,
             id,
             engine,
+            ..
         } = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())?;
         if version != 1 {
             return Err(format!("Unsupported engine file version {version}"));
@@ -121,6 +125,15 @@ mod tests {
     use super::*;
 
     const EXAMPLE: &str = include_str!("../../../examples/engines/example.json");
+
+    #[test]
+    fn editor_schema_is_an_inert_string() {
+        let mut file: serde_json::Value = serde_json::from_str(EXAMPLE).unwrap();
+        file["$schema"] = "unavailable/engine-v1.schema.json".into();
+        Registry::builtins().add(&file.to_string()).unwrap();
+        file["$schema"] = true.into();
+        assert!(Registry::builtins().add(&file.to_string()).is_err());
+    }
 
     #[test]
     fn multiple_choices_require_their_own_launch_token() {
