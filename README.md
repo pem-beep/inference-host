@@ -37,7 +37,7 @@ See the guide to [verify a download](docs/README.md#verify-a-download) or [build
 
 Engines and models are separate downloads. For a first run, extract a [llama.cpp server build](https://github.com/ggml-org/llama.cpp/releases) for your hardware and get a compatible GGUF model. Keep the server’s libraries beside it. Choose **llama.cpp** in **Local setup**.
 
-1. For **Model folder**, choose the folder containing your GGUF file. The host scans only the top level.
+1. For **Model folder**, choose the folder containing your GGUF file. The host scans the top level and any files named in [llama.cpp model profiles](docs/ENGINES.md#llamacpp-model-profiles).
 2. For **Server executable**, choose `llama-server.exe` on Windows or `llama-server` on Linux.
 3. Select **Save paths**. The host saves your choices in `settings.local.toml` and scans the folder.
 
@@ -63,7 +63,9 @@ Open **Runtime → Connect client** and select the served model. Copy a snippet 
 2. Review the sample command and optional arguments. If you trust the source, select **Trust and add** and restart Inference Host.
 3. In **Local setup**, choose the engine and browse to the server executable on this machine. Select **Save paths**. The path stays in `settings.local.toml`. For Docker, have the specified image available locally.
 
-Using v0.2.0 or an earlier release? Follow the [manual folder setup](docs/ENGINES.md#manual-folder-setup).
+You can also add [custom launch controls](docs/ENGINES.md#custom-launch-controls) such as a CPU thread count. Each preset remembers your choices.
+
+Using v0.2.0 or an earlier release? Follow the [manual folder setup](docs/ENGINES.md#manual-folder-setup). Custom controls and local model profiles require a newer build.
 
 The server must accept command-line arguments and expose an OpenAI-compatible API at `http://127.0.0.1:8080/v1`.
 

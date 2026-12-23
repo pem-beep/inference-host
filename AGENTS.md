@@ -47,6 +47,8 @@ cp -i examples/engines/example.json engines.local/my-server.json
 - **Native** — set `cli.env` to `MY_SERVER` and select the server in **Local setup**. Alternatively, set `MY_SERVER` to its absolute path in the environment. Bind to `127.0.0.1:8080`.
 - **Docker** — start from [docker.json](examples/engines/docker.json) instead. Set `cli.docker.image` to a trusted local image. Listen on `0.0.0.0:8080` inside the container. The host publishes on loopback and mounts one model read-only. Docker Desktop can use WSL 2.
 - Keep `cli.metrics` and the example's `--metrics` only if the server supports them. Definitions are trusted launch instructions. Never load them automatically from a model directory.
+- Use [`cli.controls`](docs/ENGINES.md#custom-launch-controls) for extra flags. Keep control IDs stable. Check a fresh selection and an older preset with no saved value.
+- For a llama.cpp alias, context or existing companion protocol, use a [local model profile](docs/ENGINES.md#llamacpp-model-profiles). Verify the exact files and server build before enabling a draft or projector.
 
 ```sh
 npm run check:engines -- ./engines.local

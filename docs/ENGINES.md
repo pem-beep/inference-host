@@ -17,7 +17,7 @@ The app copies imports to `installed-engines.local.json` beside `settings.local.
 
 ## Manual folder setup
 
-Use this method for v0.2.0, for an explicit custom settings filename, or when you want to edit definitions in place. Choose one method per engine. With the [quickstart layout](../README.md#quickstart), close the app and run these commands from the repository root. Adjust the executable location to match your installation.
+Use this method for v0.2.0, for an explicit custom settings filename, or when you want to edit definitions in place. For v0.2.0, use [that release’s example](https://github.com/pem-beep/inference-host/blob/v0.2.0/examples/engines/example.json) or remove `cli.controls` from the current example. Choose one method per engine. With the [quickstart layout](../README.md#quickstart), close the app and run these commands from the repository root. Adjust the executable location to match your installation.
 
 ```powershell
 $env:LLM_ENGINE_DIR = (Resolve-Path .\examples\engines).Path
@@ -62,6 +62,7 @@ The outer object contains `version` (1), `id` and `engine`. Start IDs with an AS
 | `cli.metrics` | Optional numeric metrics format, `llama.cpp` or `basalt`. Omit for engines without a compatible endpoint. |
 | `cli.args` | An array of individual arguments. Include `{model}` and use a separate string for each flag and value |
 | `cli.optionalArgs` | Optional list of flag and generation token pairs. The host omits each pair until the user sets a value in **Generation defaults**. |
+| `cli.controls` | Extra [launch controls](#custom-launch-controls) shown under **Engine settings**. Each uses a unique ID and flag. |
 | `cli.kvPoolFlag` | Optional flag for a shared KV reservation, such as Basalt’s `--kv-pool`. Use only for servers that accept a positive token count or `full` and allocate dynamically when omitted. |
 
 The metrics format selects a built-in parser and a fixed endpoint on the managed loopback server. It accepts no custom URLs. For llama-server use `"metrics": "llama.cpp"` and include `"--metrics"` in the argument list, as in both examples. Remove both for servers without that option. Basalt uses `/metrics?format=prometheus`. Check Monitor during a request to confirm token speed. The engine ID has no effect on metrics selection.
@@ -81,6 +82,56 @@ For example, a server that accepts temperature and reasoning defaults can use th
 ```
 
 Choose `args` for values that must always be sent. Use `optionalArgs` to preserve a server default until a user selects an override. Each enabled pair adds two arguments after `args`, in definition order. Use each optional token and flag once, and keep it out of `args`. Existing presets select no overrides. Check **Inspect command** for both states.
+
+## Custom launch controls
+
+To make a server flag editable, add a control inside `engine.cli`. The [native example](../examples/engines/example.json) includes this field.
+
+```json
+"controls": [
+  { "id": "threads", "label": "CPU threads", "type": "integer", "min": 1, "flag": "--threads" }
+]
+```
+
+Enter **8** and check **Inspect command** for `--threads 8`. Clear the field to omit both arguments. Changes take effect at the next start.
+
+| Type | Behavior |
+| --- | --- |
+| `integer` or `number` | Sends the flag and a number. Optional `min` and `max` are inclusive. |
+| `choice` | Sends the flag and one string from `options`, for example `["auto", "on", "off"]`. |
+| `boolean` | Sends the flag alone when true. False omits it, so the server decides what happens. |
+
+The optional `default` seeds a fresh selection and the import preview. Loading a preset uses only the values it saved. Keep each ID stable and reserve its flag for one control. If a definition changes, reset or remove any unsupported values before starting. Saving the updated preset is a separate action.
+
+## llama.cpp model profiles
+
+Use a profile to give a GGUF file an alias, context size or companion files. Profiles apply to the built-in **llama.cpp** engine. They cannot add flags or choose arbitrary executables.
+
+1. Save a file such as `model-profiles.local.json` beside `settings.local.toml`. Start with the example below and replace the filenames. Only `file` is required for each model.
+2. Set `model_profiles = "model-profiles.local.json"` in `settings.local.toml`. Alternatively, set `LLM_MODEL_PROFILES` to the absolute path of the JSON file.
+3. Restart Inference Host. Select the model in **Runtime**, check the draft and projector status in **Engines**, then verify the launch in **Inspect command**.
+
+```json
+{
+  "version": 1,
+  "models": [
+    {
+      "file": "bundle/model.gguf",
+      "alias": "local-vision",
+      "label": "Vision model",
+      "context": 8192,
+      "draft": { "kind": "dflash2", "file": "bundle/draft.gguf" },
+      "projector": "bundle/mmproj.gguf"
+    }
+  ]
+}
+```
+
+All paths start at the shared model folder. Use forward slashes, even on Windows. The host checks only the named files below the top level and hides declared companions from the picker. A conflicting or invalid document produces a setup warning and leaves the [built-in profiles](../src/modelProfiles.json) intact.
+
+Use `dflash2` with a compatible standard server or `fastMtp` with the separate FastMTP executable. A new selection enables DFlash2 and vision only when their respective files are present. FastMTP requires its draft. A saved request for a missing companion blocks launch. Changing profiles preserves saved aliases and prompts you to review a changed FastMTP server choice.
+
+[Profile schema](../schema/model-profiles-v1.schema.json) · [Verified server flags](COMPATIBILITY.md#kv-cache-and-drafting)
 
 ## Test a definition without a server
 
@@ -128,7 +179,7 @@ The Rust round-trip test loads the example in an isolated child, discovers a dum
 
 Version 1 targets a single server serving an OpenAI-compatible API on loopback port 8080. Multiple engines can match the same extension. The panel cannot tell whether every file with that extension will load. Check the engine's logging behavior independently.
 
-Basalt uses the generic launcher. llama.cpp uses registry arguments plus its existing executable settings, FastMTP and Glimmer handling. NInfer, Infernix and Strata retain custom launch and discovery code. New protocols, custom preparation, arbitrary new controls and engine-specific log parsing still require code.
+Basalt uses the generic launcher. llama.cpp adds the companion protocols above. NInfer, Infernix and Strata retain custom launch and discovery code. New protocols, custom preparation, other control types and engine-specific log parsing still require code.
 
 ## Docker servers
 

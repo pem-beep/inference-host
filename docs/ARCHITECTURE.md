@@ -30,10 +30,12 @@ The engine modules have distinct responsibilities.
 | Add a compatible server | One local JSON file based on [the examples](../examples/engines) |
 | Validate capabilities and resolve an executable | [engines.rs](../src-tauri/src/engines.rs) |
 | Add a shared argument token | [arguments.rs](../src-tauri/src/engines/arguments.rs) |
+| Expose a single launch flag | [`cli.controls`](ENGINES.md#custom-launch-controls), validated in [controls.rs](../src-tauri/src/engines/controls.rs) |
+| Declare a GGUF model and companions | [Model profiles](ENGINES.md#llamacpp-model-profiles), resolved in [profiles.rs](../src-tauri/src/model_catalog/profiles.rs) |
 | Change container mounts or flags | [docker.rs](../src-tauri/src/engines/docker.rs) |
 | Check how the editor and Rust agree | [check-engines.mjs](../scripts/check-engines.mjs) and [contract.rs](../src-tauri/src/engines/contract.rs) |
 
-Keep model-specific companions and nonstandard process setup in Rust adapters. Pass each argument directly to the process. Preview and Start must use the same launch planner.
+Keep companion filenames in profiles and protocol-specific arguments in Rust adapters. Pass each argument directly to the process. Preview and Start must use the same launch planner.
 
 ## Configuration domains
 
