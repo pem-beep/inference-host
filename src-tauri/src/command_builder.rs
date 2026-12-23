@@ -126,9 +126,45 @@ fn require_server(path: &Path, key: &str) -> Result<(), String> {
     Ok(())
 }
 
+// NInfer and Infernix share per-request context and sampling flags. Capacity
+// units and the meaning of omitted speculation flags differ between them.
+fn append_model_options(args: &mut Vec<String>, r: &crate::domain::RuntimeSettings) {
+    args.extend([
+        "--model-id".into(),
+        r.model_id.clone(),
+        "--max-context".into(),
+        r.context.to_string(),
+        "--max-concurrency".into(),
+        r.concurrency.to_string(),
+    ]);
+}
+
+fn append_server_defaults(
+    args: &mut Vec<String>,
+    g: &crate::domain::GenerationSettings,
+    max_tokens_flag: &str,
+) {
+    args.extend([
+        max_tokens_flag.into(),
+        g.max_tokens.to_string(),
+        "--temperature".into(),
+        g.temperature.to_string(),
+        "--top-k".into(),
+        g.top_k.to_string(),
+        "--top-p".into(),
+        g.top_p.to_string(),
+        "--min-p".into(),
+        g.min_p.to_string(),
+        "--presence-penalty".into(),
+        g.presence_penalty.to_string(),
+        "--frequency-penalty".into(),
+        g.frequency_penalty.to_string(),
+        "--cors".into(),
+    ]);
+}
+
 fn infernix_plan(paths: &AppPaths, preset: &Preset) -> Result<LaunchPlan, String> {
     let r = &preset.runtime;
-    let g = &preset.generation;
     require_server(&paths.infernix_server, "infernix_server")?;
     if r.concurrency > 8 {
         return Err("Infernix supports 1 to 8 concurrent slots".into());
@@ -145,12 +181,9 @@ fn infernix_plan(paths: &AppPaths, preset: &Preset) -> Result<LaunchPlan, String
         "127.0.0.1".into(),
         "--port".into(),
         "8080".into(),
-        "--model-id".into(),
-        r.model_id.clone(),
-        "--max-context".into(),
-        r.context.to_string(),
-        "--max-concurrency".into(),
-        r.concurrency.to_string(),
+    ];
+    append_model_options(&mut args, r);
+    args.extend([
         "--kv-dtype".into(),
         r.kv_type.clone(),
         "--kv-capacity".into(),
@@ -159,22 +192,8 @@ fn infernix_plan(paths: &AppPaths, preset: &Preset) -> Result<LaunchPlan, String
         } else {
             r.kv_capacity.to_string()
         },
-        "--default-max-tokens".into(),
-        g.max_tokens.to_string(),
-        "--temperature".into(),
-        g.temperature.to_string(),
-        "--top-k".into(),
-        g.top_k.to_string(),
-        "--top-p".into(),
-        g.top_p.to_string(),
-        "--min-p".into(),
-        g.min_p.to_string(),
-        "--presence-penalty".into(),
-        g.presence_penalty.to_string(),
-        "--frequency-penalty".into(),
-        g.frequency_penalty.to_string(),
-        "--cors".into(),
-    ];
+    ]);
+    append_server_defaults(&mut args, &preset.generation, "--default-max-tokens");
     if r.vision {
         args.push("--vision".into());
     }
@@ -206,7 +225,6 @@ fn infernix_plan(paths: &AppPaths, preset: &Preset) -> Result<LaunchPlan, String
 
 fn ninfer_plan(preset: &Preset, docker: &crate::settings::NinferDocker) -> LaunchPlan {
     let runtime = &preset.runtime;
-    let generation = &preset.generation;
     let mut args: Vec<String> = vec![
         "run".into(),
         "--pull=never".into(),
@@ -223,12 +241,9 @@ fn ninfer_plan(preset: &Preset, docker: &crate::settings::NinferDocker) -> Launc
         format!("/models/{}", runtime.model),
         "--host".into(),
         "0.0.0.0".into(),
-        "--model-id".into(),
-        runtime.model_id.clone(),
-        "--max-context".into(),
-        runtime.context.to_string(),
-        "--max-concurrency".into(),
-        runtime.concurrency.to_string(),
+    ];
+    append_model_options(&mut args, runtime);
+    args.extend([
         "--context-capacity".into(),
         match runtime.context_capacity_gib.unwrap_or(6) {
             0 => "auto".into(),
@@ -238,54 +253,26 @@ fn ninfer_plan(preset: &Preset, docker: &crate::settings::NinferDocker) -> Launc
         "2GiB".into(),
         "--kv-dtype".into(),
         runtime.kv_type.clone(),
-    ];
+    ]);
     if runtime.vision {
         args.push("--vision".into());
     }
-    match runtime.spec.as_str() {
-        "mtp" => args.extend([
+    let draft_tokens = match runtime.spec.as_str() {
+        "mtp" => Some("3"),
+        "dflash" | "dflash2" => Some("7"),
+        _ => None,
+    };
+    if let Some(tokens) = draft_tokens {
+        args.extend([
             "--spec".into(),
-            "mtp".into(),
+            runtime.spec.clone(),
             "--draft-tokens".into(),
-            "3".into(),
+            tokens.into(),
             "--proposal-head".into(),
             "optimized".into(),
-        ]),
-        "dflash" => args.extend([
-            "--spec".into(),
-            "dflash".into(),
-            "--draft-tokens".into(),
-            "7".into(),
-            "--proposal-head".into(),
-            "optimized".into(),
-        ]),
-        "dflash2" => args.extend([
-            "--spec".into(),
-            "dflash2".into(),
-            "--draft-tokens".into(),
-            "7".into(),
-            "--proposal-head".into(),
-            "optimized".into(),
-        ]),
-        _ => {}
+        ]);
     }
-    args.extend([
-        "--max-tokens".into(),
-        generation.max_tokens.to_string(),
-        "--temperature".into(),
-        generation.temperature.to_string(),
-        "--top-k".into(),
-        generation.top_k.to_string(),
-        "--top-p".into(),
-        generation.top_p.to_string(),
-        "--min-p".into(),
-        generation.min_p.to_string(),
-        "--presence-penalty".into(),
-        generation.presence_penalty.to_string(),
-        "--frequency-penalty".into(),
-        generation.frequency_penalty.to_string(),
-        "--cors".into(),
-    ]);
+    append_server_defaults(&mut args, &preset.generation, "--max-tokens");
     LaunchPlan {
         program: "docker".into(),
         args,
@@ -671,6 +658,56 @@ mod tests {
     }
 
     #[test]
+    fn ninfer_and_infernix_preserve_distinct_launch_contracts() {
+        let dir = std::env::temp_dir().join(format!("shared-flags-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let paths = paths_with_model(&dir);
+        crate::platform::test_executable(&paths.infernix_server);
+        let mut p = preset(98304, "none");
+        p.runtime.model_id = "test alias".into();
+        p.runtime.context = 49152;
+        p.runtime.concurrency = 2;
+        p.runtime.context_capacity_gib = Some(9);
+        p.generation = GenerationSettings {
+            max_tokens: 1234, temperature: 0.6, top_k: 17, top_p: 0.91, min_p: 0.04,
+            presence_penalty: -0.3, frequency_penalty: 0.7, repeat_penalty: 1.2,
+            reasoning_effort: "high".into(),
+        };
+        let model = ["--model-id", "test alias", "--max-context", "49152", "--max-concurrency", "2"];
+        let defaults = [
+            "1234", "--temperature", "0.6", "--top-k", "17", "--top-p", "0.91", "--min-p", "0.04",
+            "--presence-penalty", "-0.3", "--frequency-penalty", "0.7", "--cors",
+        ];
+
+        // The exact vectors also guard against forwarding unbound preset fields.
+        let docker = build(&paths, &p).unwrap();
+        let mut expected = vec![
+            "run", "--pull=never", "-d", "--rm", "--gpus", "all", "-p", "127.0.0.1:8080:8080",
+            "-v", "weights_2:/models:ro", "team/server:v2", "ninfer-serve", "/models/qwen3_8_27b.ninfer",
+            "--host", "0.0.0.0",
+        ];
+        expected.extend(model);
+        expected.extend([
+            "--context-capacity", "9GiB", "--memory-headroom", "2GiB", "--kv-dtype", "int8", "--max-tokens",
+        ]);
+        expected.extend(defaults);
+        assert_eq!(docker.args, expected);
+        assert_eq!(docker.working_dir, None);
+
+        p.runtime.backend = INFERNIX.into();
+        let native = build(&paths, &p).unwrap();
+        let file = dir.join(&p.runtime.model).display().to_string();
+        let mut expected = vec![file.as_str(), "--host", "127.0.0.1", "--port", "8080"];
+        expected.extend(model);
+        expected.extend(["--kv-dtype", "int8", "--kv-capacity", "98304", "--default-max-tokens"]);
+        expected.extend(defaults);
+        expected.extend(["--spec", "off"]);
+        assert_eq!(native.args, expected);
+        assert_eq!(native.working_dir, Some(dir.display().to_string()));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn infernix_launch_uses_native_server_and_release_flags() {
         let dir = std::env::temp_dir().join(format!("infernix-plan-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -840,6 +877,8 @@ mod tests {
             "{args}"
         );
 
+        let args = build(&paths, &preset(0, "dflash")).unwrap().args.join(" ");
+        assert!(args.contains("--spec dflash --draft-tokens 7 --proposal-head optimized"));
         let args = build(&paths, &preset(0, "none")).unwrap().args.join(" ");
         assert!(!args.contains("--spec"), "{args}");
         assert!(!args.contains("--draft-tokens"), "{args}");
