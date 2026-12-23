@@ -7,6 +7,7 @@ use std::sync::Mutex;
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Draft {
+    tab: String,
     preset: Preset,
     started_at: Option<String>,
 }
@@ -56,7 +57,7 @@ mod tests {
     fn only_the_latest_edit_from_the_current_window_survives() {
         let draft = |name: &str| -> Draft {
             serde_json::from_value(serde_json::json!({
-                "startedAt": null,
+                "startedAt": null, "tab": "models",
                 "preset": {
                     "schemaVersion": 1, "name": name,
                     "runtime": {
@@ -75,7 +76,9 @@ mod tests {
         session.remember(first.epoch, 2, draft("latest"));
         session.remember(first.epoch, 1, draft("older"));
         let second = session.open();
-        let selected = second.draft.unwrap().preset;
+        let restored = second.draft.unwrap();
+        assert_eq!(restored.tab, "models");
+        let selected = restored.preset;
         assert_eq!(selected.name, "latest");
         assert_eq!(selected.runtime.controls["threads"], 8);
         session.remember(second.epoch, 1, draft("new window"));

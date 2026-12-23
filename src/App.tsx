@@ -3,7 +3,7 @@ import { defaultRuntime, needsSetup } from "./runtimeSettings";
 import { Setup } from "./Setup";
 import { ControlTab } from "./ControlTab";
 import { TabBar } from "./TabBar";
-import { tabs, type Tab } from "./tabs";
+import { tabs } from "./tabs";
 import { TabViews } from "./TabViews";
 import { useRuntime } from "./useRuntime";
 
@@ -47,7 +47,7 @@ export default function App() {
   const [dockerNames, setDockerNames] = useState<string[] | null>(null);
   // Keep changes on disk separate from the running registry until restart.
   const [installedEngines, setInstalledEngines] = useState<string[]>();
-  const [tab, setTab] = useState<Tab>("control");
+  const { tab, setTab } = controller;
 
   // undefined only until the user has opened or dismissed first-run setup.
   const [setup, setSetup] = useState<boolean>();
