@@ -300,6 +300,7 @@ mod tests {
                 spec: "dflash2".into(),
                 vision: false,
                 embedding_host: false,
+                generation_overrides: Vec::new(),
             },
             generation: GenerationSettings {
                 max_tokens: 32768,

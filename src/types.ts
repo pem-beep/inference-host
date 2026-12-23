@@ -13,7 +13,15 @@ export interface ModelInfo {
 
 export interface BackendCapability {
   summary: string;
-  cli?: { metrics?: "basalt" | "llama.cpp" | null; extension: string; env: string; args: string[]; docker?: { image: string; gpu?: boolean } | null } | null;
+  cli?: {
+    metrics?: "basalt" | "llama.cpp" | null;
+    extension: string;
+    env: string;
+    args: string[];
+    /** Flag and generation token pairs validated by the Rust registry. */
+    optionalArgs?: string[][];
+    docker?: { image: string; gpu?: boolean } | null;
+  } | null;
   defaultContext?: number | null;
   defaultConcurrency?: number | null;
   generationEfforts?: GenerationSettings["reasoningEffort"][] | null;
@@ -40,7 +48,11 @@ export interface RuntimeSettings {
   vision?: boolean;
   /** Infernix token embeddings in pinned host RAM; requires restart. */
   embeddingHost?: boolean;
+  /** Only explicitly selected optional arguments are added to the launch. */
+  generationOverrides?: GenerationToken[];
 }
+
+export type GenerationToken = `{${keyof GenerationSettings}}`;
 
 export interface GenerationSettings {
   maxTokens: number;
