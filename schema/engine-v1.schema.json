@@ -66,7 +66,35 @@
       "type": "array", "minItems": 1, "uniqueItems": true,
       "items": { "type": "string", "pattern": "\\S" }
     },
-    "flag": { "type": "string", "pattern": "^-+[^-\\s={}\\u0000][^\\s={}\\u0000]*$" },
+    "flag": { "type": "string", "pattern": "^-+[^-\\s={}\\u0000-\\u001f\\u007f-\\u009f][^\\s={}\\u0000-\\u001f\\u007f-\\u009f]*$" },
+    "safeInteger": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+    "control": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "label", "flag", "type"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*$", "not": { "enum": ["constructor", "prototype"] } },
+        "label": { "type": "string", "pattern": "\\S", "not": { "pattern": "[\\u0000-\\u001f\\u007f-\\u009f]" } },
+        "flag": { "$ref": "#/definitions/flag" },
+        "type": { "enum": ["integer", "number", "choice", "boolean"] },
+        "default": { "description": "Initial value on a fresh selection. Older presets keep the flag omitted." },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "options": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[^-\\s{}\\u0000-\\u001f\\u007f-\\u009f][^\\s{}\\u0000-\\u001f\\u007f-\\u009f]*$" }
+        }
+      },
+      "oneOf": [
+        { "properties": {
+          "type": { "const": "integer" }, "options": false,
+          "min": { "$ref": "#/definitions/safeInteger" }, "max": { "$ref": "#/definitions/safeInteger" },
+          "default": { "$ref": "#/definitions/safeInteger" }
+        } },
+        { "properties": { "type": { "const": "number" }, "options": false, "default": { "type": "number" } } },
+        { "properties": { "type": { "const": "choice" }, "min": false, "max": false, "default": { "type": "string" } }, "required": ["options"] },
+        { "properties": { "type": { "const": "boolean" }, "min": false, "max": false, "options": false, "default": { "type": "boolean" } } }
+      ]
+    },
     "runtimeToken": {
       "enum": ["{model}", "{alias}", "{context}", "{totalContext}", "{concurrency}", "{kv}", "{spec}"]
     },
@@ -112,6 +140,10 @@
               { "type": "string", "pattern": "^[^{}\\u0000]*$" }
             ]
           }
+        },
+        "controls": {
+          "description": "Extra launch flags in display order. Use stable IDs and a distinct flag per control.",
+          "type": "array", "items": { "$ref": "#/definitions/control" }
         },
         "optionalArgs": {
           "description": "The host appends each flag and value only when the preset overrides that setting. Keep both distinct from args and other pairs.",

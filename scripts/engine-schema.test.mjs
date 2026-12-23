@@ -35,6 +35,20 @@ test("engine schema validates native and Docker files and requires a binding for
   check("unknown token", false, native, (_, cli) => cli.args.push("{temprature}"));
   check("invalid optional pair", false, native, (_, cli) => cli.optionalArgs = [["--kv", "{kv}"]]);
   check("invalid reservation flag", false, native, (_, cli) => cli.kvPoolFlag = "--kv-pool full");
+  const field = { id: "mode", label: "Mode", flag: "--mode" };
+  for (const [label, valid, props] of [
+    ["bounded number", true, { type: "number", min: 0, default: 0.25 }],
+    ["fractional integer", false, { type: "integer", default: 0.5 }],
+    ["unsafe integer", false, { type: "integer", max: 2 ** 53 }],
+    ["switch", true, { type: "boolean", default: false }],
+    ["switch with choices", false, { type: "boolean", options: ["on"] }],
+    ["choice", true, { type: "choice", options: ["small", "large"] }],
+    ["missing choices", false, { type: "choice" }],
+    ["choice flag", false, { type: "choice", options: ["--host"] }],
+    ["invalid flag", false, { type: "number", flag: "--arg=1" }],
+    ["reserved ID", false, { type: "number", id: "constructor" }],
+    ["unknown field", false, { type: "number", extra: true }],
+  ]) check(label, valid, docker, (_, cli) => cli.controls = [{ ...field, ...props }]);
   check("missing KV binding", false, native, engine => engine.kvTypes.push("q8"));
   check("missing speculation binding", false, docker, engine => engine.specOptions.push("mtp"));
   check("both bindings", true, native, (engine, cli) => {
