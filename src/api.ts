@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   BootstrapData,
+  EditorDraft,
   EngineImportPreview,
   GpuStats,
   LaunchPlan,
@@ -75,6 +76,15 @@ export async function loadBootstrap(): Promise<BootstrapData> {
   return window.__TAURI_INTERNALS__
     ? invoke<BootstrapData>("bootstrap")
     : previewData;
+}
+
+export async function openEditor() {
+  if (!window.__TAURI_INTERNALS__) return null;
+  return invoke<{ epoch: number; draft: EditorDraft | null }>("open_editor");
+}
+
+export function rememberEditor(epoch: number, revision: number, draft: EditorDraft) {
+  return invoke<void>("remember_editor", { epoch, revision, draft });
 }
 
 export async function pickSetupPath(folder: boolean): Promise<string | null> {

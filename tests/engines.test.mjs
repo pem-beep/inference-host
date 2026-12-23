@@ -122,6 +122,34 @@ test("first-run setup is limited to unconfigured desktop sessions", () => {
   ]) assert.equal(needsSetup({ ...fresh, ...overrides }), false);
 });
 
+test("tray restore keeps edits only for available models and the same active runtime", () => {
+  const data = panel();
+  const runtime = defaultRuntime(data, "Example");
+  const preset = { schemaVersion: 1, name: "Launched", generation: generationDefaults, runtime };
+  const edited = {
+    ...preset, name: "Next run",
+    generation: { ...generationDefaults, temperature: 0.35 },
+    runtime: { ...runtime, controls: { threads: 8 } },
+  };
+  const editor = { preset: edited, startedAt: "10:00" };
+  const stopped = { phase: "stopped" };
+  const running = { phase: "ready", startedAt: "10:00", preset };
+  const restore = (status, draft = editor) => settingsForStatus(data, status, draft);
+  assert.equal(restore(stopped, null).name, undefined);
+  assert.deepEqual(restore(stopped), edited);
+  assert.deepEqual(restore(running), edited);
+  assert.equal(restore({ ...running, startedAt: "11:00" }).name, "Launched");
+  assert.equal(restore({ ...running, phase: "starting" }).name, "Launched");
+  assert.equal(restore({ phase: "connected", model: "test" }).name, undefined);
+  const other = { ...preset, runtime: { ...runtime, model: "other.gguf" } };
+  assert.equal(restore({ ...running, preset: other }).runtime.model, "other.gguf");
+  assert.equal(running.preset.name, "Launched");
+  data.models.Example = [];
+  assert.equal(restore(stopped).name, undefined);
+  delete data.capabilities.Example;
+  assert.notEqual(restore(stopped).runtime.backend, "Example");
+});
+
 test("mixed libraries prefer a server configured on this machine", () => {
   const data = panel();
   data.enginePaths = { EXAMPLE_SERVER: { exists: true } };

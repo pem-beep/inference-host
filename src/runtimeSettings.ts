@@ -3,6 +3,7 @@ import type {
   Backend,
   BackendCapability,
   BootstrapData,
+  EditorDraft,
   EngineControlValue,
   GenerationSettings,
   GenerationToken,
@@ -167,11 +168,22 @@ export function needsSetup(data: BootstrapData) {
 export function settingsForStatus(
   data: BootstrapData,
   status: RuntimeStatus,
+  editor?: EditorDraft | null,
 ): {
   runtime: RuntimeSettings;
   generation?: GenerationSettings;
   name?: string;
 } {
+  if (editor) {
+    const { backend, model, modelId } = editor.preset.runtime;
+    const available = Object.hasOwn(data.capabilities, backend) &&
+      data.models[backend]?.some(file => file.file === model);
+    const active = status.preset?.runtime;
+    const sameSession = status.phase === "ready" && status.startedAt && status.startedAt === editor.startedAt &&
+      active?.backend === backend && active.model === model && active.modelId === modelId;
+    // The draft only seeds the editor. A new launch or external server takes precedence.
+    if (available && (status.phase === "stopped" || sameSession)) return editor.preset;
+  }
   if (status.preset && Object.hasOwn(data.capabilities, status.preset.runtime.backend)) {
     return {
       runtime: {

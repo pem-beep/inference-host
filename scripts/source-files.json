@@ -59,6 +59,7 @@
   "src-tauri/src/docker_models.py",
   "src-tauri/src/docker_models.rs",
   "src-tauri/src/domain.rs",
+  "src-tauri/src/editor.rs",
   "src-tauri/src/engines.rs",
   "src-tauri/src/engines/arguments.rs",
   "src-tauri/src/engines/contract.rs",

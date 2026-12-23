@@ -1,6 +1,7 @@
 mod command_builder;
 mod docker_models;
 mod domain;
+mod editor;
 mod engines;
 mod gpu;
 mod model_catalog;
@@ -266,6 +267,7 @@ pub fn run() {
     let presets = PresetStore::new(paths.data_dir.clone());
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .manage(editor::Editor::default())
         .manage(AppState {
             paths: tokio::sync::RwLock::new(paths),
             presets,
@@ -273,6 +275,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             bootstrap,
+            editor::open_editor,
+            editor::remember_editor,
             preview_engine_import,
             install_engine,
             remove_engine,
