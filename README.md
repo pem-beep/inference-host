@@ -59,14 +59,18 @@ Open **Runtime → Connect client** and select the served model. Copy a snippet 
 
 **One shareable JSON file, no rebuild.** The JSON defines which model files to show and how to launch the server. You can share it across machines without including any local paths.
 
-On each machine, open **Local setup**, choose the engine and click **Browse** beside **Server executable**. Select the `.exe` on Windows or the executable on Linux, then click **Save paths**. Inference Host stores the path in `settings.local.toml`. The JSON stays the same.
+1. Stop the runtime and open **Engines → Add engine**. Choose a JSON definition.
+2. Review the sample command and optional arguments. If you trust the source, select **Trust and add** and restart Inference Host.
+3. In **Local setup**, choose the engine and browse to the server executable on this machine. Select **Save paths**. The path stays in `settings.local.toml`. For Docker, have the specified image available locally.
+
+Using v0.2.0 or an earlier release? Follow the [manual folder setup](docs/ENGINES.md#manual-folder-setup).
 
 The server must accept command-line arguments and expose an OpenAI-compatible API at `http://127.0.0.1:8080/v1`.
 
 <details>
-<summary><strong>Try it with a second llama-server build</strong> · Full JSON and launch commands</summary>
+<summary><strong>Try it with a second llama-server build</strong> · Full JSON example</summary>
 
-Create an `engines.local` folder beside the app and save this as `llama-alt.json` inside it.
+Save this as `llama-alt.json` and import it with **Add engine**.
 
 ```json
 {
@@ -91,22 +95,7 @@ Create an `engines.local` folder beside the app and save this as `llama-alt.json
 }
 ```
 
-Close Inference Host and run the command for your platform from the extracted app folder. Set `LLM_ENGINE_DIR` on each launch and use only definitions you trust.
-
-**Windows · PowerShell**
-
-```powershell
-$env:LLM_ENGINE_DIR = (Resolve-Path .\engines.local).Path
-.\inference-host.exe
-```
-
-**Linux**
-
-```sh
-LLM_ENGINE_DIR="$PWD/engines.local" ./inference-host
-```
-
-1. In **Local setup**, choose **LlamaAlt** and browse to the second `llama-server` executable. Both builds share the model folder. Select **Save paths**.
+1. After restarting, choose **LlamaAlt** in **Local setup** and browse to the second `llama-server` executable. Both builds share the model folder. Select **Save paths**.
 2. Pick a GGUF model in **Runtime**. Open **Runtime diagnostics → Inspect command** to see its path in place of `{model}`.
 
 `LLAMA_ALT_SERVER` names the setting that holds the executable path. You can leave the environment variable unset when you use **Local setup**.

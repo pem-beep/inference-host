@@ -78,11 +78,12 @@ export const guides: Guide[] = [
     title: "Add an engine", icon: "engines", target: "engines",
     intro: "Register a trusted command-line server or Docker image using a local JSON definition.",
     steps: [
-      ["Choose a template", "In a source checkout, copy the native or Docker example from examples/engines into engines.local. Assign a unique ID and check every argument."],
-      ["Validate the definition", "Run the check in the project root. It builds a launch plan without starting a model.", 'npm run check:engines -- ./engines.local'],
-      ["Load the engine", "Set LLM_ENGINE_DIR to the absolute path of your definitions folder and restart Inference Host from that shell. Check Engines, inspect the resolved command and test a response with a compatible model."],
+      ["Choose a definition", "Stop the runtime. Open Engines → Add engine and choose a JSON file. Review the sample command, optional arguments and any warnings."],
+      ["Add and configure", "Select Trust and add, then restart Inference Host. Choose the native server executable in Local setup or make sure the Docker image is available locally."],
+      ["Check the real command", "Select a matching model in Runtime. Open Runtime diagnostics → Inspect command and check the arguments before starting the server."],
+      ["Hide or remove", "Manage engines lets you hide any idle engine or remove an imported definition. Restart after removal. Your original JSON, models and presets stay in place."],
     ],
-    tip: "Treat definitions like executable scripts. Keep the ID stable so existing presets continue to work.",
+    tip: "Only add definitions you trust. To restore a removed engine’s presets, import it again with the same ID.",
   },
 ];
 

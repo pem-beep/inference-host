@@ -80,6 +80,8 @@ In this example, the Coding preset gives Basalt a 128K context and a 16K output 
 
 ## Engines
 
+To import a [trusted JSON definition](ENGINES.md#try-the-example), stop the runtime and select **Add engine**. Review the sample command, select **Trust and add**, then restart. **Manage engines** lets you hide an entry or remove an import without deleting presets.
+
 Select an engine, then choose a matching file. **Inference Host controls** lists the settings the host can send. **Reference build** describes a particular engine version. Expand **Setup and launch options** to check a path or argument template.
 
 ![Basalt details showing INT8, engine-managed speculation and two draft components in the selected file](images/engines.png)

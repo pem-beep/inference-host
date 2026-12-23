@@ -6,7 +6,18 @@ See the [compatibility guide](COMPATIBILITY.md) for the evidence behind built-in
 
 ## Try the example
 
-This example uses the [quickstart layout](../README.md#quickstart). Close the desktop app, then run these commands from the repository root in PowerShell. Adjust the executable location if you installed llama.cpp elsewhere.
+1. Save [example.json](../examples/engines/example.json). Stop the runtime and choose **Engines → Add engine → Choose JSON file**.
+2. Review the sample launch, optional arguments and original JSON. A definition can tell a server to open files or listen on the network. Select **Trust and add** only if you trust it.
+3. Restart Inference Host. In **Local setup**, select **Example**, choose a compatible `llama-server` executable and save its path. For the [Docker example](../examples/engines/docker.json), supply a trusted local image in the JSON before import.
+4. Select a GGUF model. Check **Runtime diagnostics → Inspect command**, start the server, confirm the model ID and request a reply from your client.
+
+**Manage engines** hides engines immediately. To uninstall an import, select its trash icon, confirm **Remove definition** and restart. Your presets, executable paths, models and original JSON stay in place. To replace a definition, remove it, restart, then import the updated file with the same case-sensitive ID.
+
+The app copies imports to `installed-engines.local.json` beside `settings.local.toml`. Editing the original JSON has no effect. Built-ins take precedence, followed by manual definitions and then imports. Use a unique `cli.env` for each executable. Two definitions using the same setting share a path.
+
+## Manual folder setup
+
+Use this method for v0.2.0, for an explicit custom settings filename, or when you want to edit definitions in place. Choose one method per engine. With the [quickstart layout](../README.md#quickstart), close the app and run these commands from the repository root. Adjust the executable location to match your installation.
 
 ```powershell
 $env:LLM_ENGINE_DIR = (Resolve-Path .\examples\engines).Path
@@ -72,6 +83,24 @@ For example, a server that accepts temperature and reasoning defaults can use th
 Choose `args` for values that must always be sent. Use `optionalArgs` to preserve a server default until a user selects an override. Each enabled pair adds two arguments after `args`, in definition order. Use each optional token and flag once, and keep it out of `args`. Existing presets select no overrides. Check **Inspect command** for both states.
 
 ## Test a definition without a server
+
+Use the desktop executable to check a single UTF-8 definition up to 256 KiB. This works offline without a source checkout, Node.js, Rust, a GPU or any installed engine.
+
+**Windows · PowerShell**
+
+```powershell
+.\inference-host.exe --check-engine .\llama-alt.json | Out-Host
+```
+
+**Linux**
+
+```sh
+./inference-host --check-engine ./llama-alt.json
+```
+
+Success prints JSON with the engine ID, capabilities, sample launch plan and warnings. The exit code is 0 on success, 1 for a file or validation error and 2 for incorrect usage. The sample uses example paths and the editor defaults. Optional flags stay out of the command until you enable their settings. The check compares IDs with built-ins only. Import also checks your local definitions. Neither operation runs the server or verifies its flags.
+
+### Check a whole folder from source
 
 From the source checkout with Node 24, Rust and the platform build tools installed, run the first command for the bundled examples or the second for your own folder.
 

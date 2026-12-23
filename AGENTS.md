@@ -22,6 +22,8 @@ Check the [engine compatibility notes](docs/COMPATIBILITY.md) before changing a 
 
 ## Add an engine without changing source
 
+For a single file, run `inference-host --check-engine my-server.json` using the desktop executable. Review the JSON launch plan and warnings against the installed server’s help. Import trusted files through **Engines → Add engine** and restart. Keep the ID stable and use a unique executable setting. For editable definitions, use the manual folder workflow below instead of importing the same ID.
+
 Read [the engine reference](docs/ENGINES.md). Choose a compatible native CLI or single-file Docker server. From the repository root, copy **one** definition into an ignored folder. Use a fresh filename and preserve existing definitions.
 
 **Windows (PowerShell)**
