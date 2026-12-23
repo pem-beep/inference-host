@@ -21,6 +21,7 @@ export const guides: Guide[] = [
       ["Choose a model", "In Local setup, choose a model folder and server executable. Save paths to scan your files. In Models, choose the engine beside your file."],
       ["Review the launch", "Start with one slot and resolve any launch warnings. Open Runtime diagnostics and select Inspect command to review the arguments."],
       ["Start and verify", "Select Start runtime and wait for Ready. Test endpoint checks the list of served models. Send a short prompt from your client to verify that the model can generate a reply."],
+      ["Close the window", "When a tray icon is available, closing the window keeps the host and server running. Open the app again to reconnect to the same session. To stop the server, select Stop runtime. To exit the host, choose Quit Inference Host in the tray."],
     ],
     tip: "No models listed? Open “Find missing files” to check the directory, file type and engine path.",
   },

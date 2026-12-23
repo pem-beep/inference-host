@@ -1,6 +1,8 @@
 # Adding an inference engine
 
-For a native server that accepts command-line arguments, start with [example.json](../examples/engines/example.json). One local JSON file supplies the engine entry, model file matching, preset grouping, defaults, supported controls and launch arguments. Restart the desktop app to reread local files. No rebuild is needed for those changes.
+For a native server that accepts command-line arguments, start with [example.json](../examples/engines/example.json). One local JSON file supplies the engine entry, model file matching, preset grouping, defaults, supported controls and launch arguments. No rebuild is needed for those changes.
+
+Restart the host to reread local files. If the [tray icon](README.md#system-tray) is present, choose **Quit Inference Host** there before launching again. Closing the window keeps the current definitions loaded.
 
 See the [compatibility guide](COMPATIBILITY.md) for the evidence behind built-in controls and the checks to run when adding one.
 
@@ -17,7 +19,7 @@ The app copies imports to `installed-engines.local.json` beside `settings.local.
 
 ## Manual folder setup
 
-Use this method for v0.2.0, for an explicit custom settings filename, or when you want to edit definitions in place. For v0.2.0, use [that release’s example](https://github.com/pem-beep/inference-host/blob/v0.2.0/examples/engines/example.json) or remove `cli.controls` from the current example. Choose one method per engine. With the [quickstart layout](../README.md#quickstart), close the app and run these commands from the repository root. Adjust the executable location to match your installation.
+Use this method for v0.2.0, for an explicit custom settings filename, or when you want to edit definitions in place. For v0.2.0, use [that release’s example](https://github.com/pem-beep/inference-host/blob/v0.2.0/examples/engines/example.json) or remove `cli.controls` from the current example. Choose one method per engine. With the [quickstart layout](../README.md#quickstart), quit the host and run these commands from the repository root. Adjust the executable location to match your installation.
 
 ```powershell
 $env:LLM_ENGINE_DIR = (Resolve-Path .\examples\engines).Path

@@ -51,7 +51,9 @@ failure states:  starting, ready, or stopping -> failed
 external server: detected -> connected
 ```
 
-The supervisor tracks the native process ID or Docker container and saves reconnection information locally. On reopen it checks whether the recorded runtime is still present. A server discovered on port 8080 without a matching ownership record is shown as connected, with read-only runtime controls.
+The supervisor tracks the native process ID or Docker container and saves reconnection information locally. On a fresh launch it checks whether the recorded runtime is still present. A server discovered on port 8080 without a matching ownership record is shown as connected, with read-only runtime controls.
+
+With a [tray](../src-tauri/src/tray.rs), closing the last window destroys the webview and leaves the Rust event loop running. [Desktop activation](../src-tauri/src/desktop.rs) restores the window from its original configuration. The same supervisor, engine registry and in-memory preset draft survive the transition. A second launch activates that instance and ignores the new process’s settings. Explicit quit still exits the event loop.
 
 ## Monitoring and file discovery
 
