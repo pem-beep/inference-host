@@ -8,7 +8,7 @@ if (Test-Path $envFile) {
 
 Set-Location (Split-Path -Parent $PSScriptRoot)
 
-if (!$env:LLM_CONTROL_SETTINGS -and (Test-Path -LiteralPath 'settings.local.toml')) {
-  $env:LLM_CONTROL_SETTINGS = (Resolve-Path -LiteralPath 'settings.local.toml').Path
+if (!$env:LLM_CONTROL_SETTINGS) {
+  $env:LLM_CONTROL_SETTINGS = Join-Path (Get-Location).Path 'settings.local.toml'
 }
 npm.cmd run tauri dev

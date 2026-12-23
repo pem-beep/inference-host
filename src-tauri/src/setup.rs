@@ -1,14 +1,12 @@
 //! Settings written by the path picker. The frontend can select paths only,
 //! never the file to edit or an arbitrary setting.
-use crate::settings::{assignment, find_settings_file};
+use crate::settings::{LOCAL, assignment, is_local, settings_path};
 use std::{
     collections::BTreeMap,
     env, fs,
     io::{self, Write},
     path::{Path, PathBuf},
 };
-
-const LOCAL: &str = "settings.local.toml";
 
 fn keys() -> BTreeMap<String, &'static str> {
     let mut keys = BTreeMap::from([("model_dir".into(), "LLM_MODEL_DIR")]);
@@ -29,24 +27,12 @@ fn keys() -> BTreeMap<String, &'static str> {
 }
 
 fn destination(explicit: Option<PathBuf>) -> Result<PathBuf, String> {
-    if let Some(path) = explicit {
-        if path
-            .file_name()
-            .is_some_and(|s| s.eq_ignore_ascii_case(LOCAL))
-        {
-            return Ok(path.to_str().and_then(find_settings_file).unwrap_or(path));
-        }
+    let path = settings_path(explicit)
+        .ok_or_else(|| "Could not locate the settings folder.".to_string())?;
+    if !is_local(&path) {
         return Err("LLM_CONTROL_SETTINGS selects a custom file. Edit that file directly.".into());
     }
-    #[cfg(target_os = "linux")]
-    return crate::settings::linux_config()
-        .ok_or_else(|| "Could not locate the user config directory.".into());
-    #[cfg(not(target_os = "linux"))]
-    find_settings_file(LOCAL)
-        .or_else(|| find_settings_file("settings.toml"))
-        .or_else(|| env::current_exe().ok())
-        .map(|path| path.with_file_name(LOCAL))
-        .ok_or_else(|| "Could not locate the settings folder.".into())
+    Ok(path)
 }
 
 fn target() -> Result<PathBuf, String> {
@@ -116,12 +102,18 @@ fn edit(text: &str, changes: BTreeMap<String, String>) -> String {
 // Existing installations can point run.bat at the local file exclusively.
 // Seed new local files with the adjacent template so those defaults survive.
 fn persist(path: &Path, changes: BTreeMap<String, String>) -> io::Result<()> {
-    #[cfg(target_os = "linux")]
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
     let temporary = path.with_file_name(format!("settings.local.{}.toml", std::process::id()));
-    let mut temp = fs::File::create_new(&temporary)?;
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut temp = options.open(&temporary)?;
     let result = (|| {
         if path.is_symlink() {
             return Err(io::Error::other("Edit the linked settings file directly."));
@@ -156,7 +148,13 @@ pub fn save(changes: BTreeMap<String, String>) -> Result<(), String> {
         .into_iter()
         .map(|(key, value)| (key, value.replace('\\', "/")))
         .collect();
-    persist(&path, changes).map_err(|e| format!("Could not save {LOCAL}: {e}"))
+    persist(&path, changes).map_err(|e| {
+        if e.kind() == io::ErrorKind::PermissionDenied {
+            format!("Could not save {LOCAL}. Check write access to {}.", path.display())
+        } else {
+            format!("Could not save {LOCAL}: {e}")
+        }
+    })
 }
 
 pub enum Pick {
@@ -208,6 +206,14 @@ mod tests {
         const CHILD: &str = "IH_TEST_SETUP_ROOT";
         if let Some(root) = env::var_os(CHILD) {
             let dir = PathBuf::from(root);
+            #[cfg(windows)]
+            {
+                assert_eq!(target().unwrap(), dir.join(LOCAL));
+                assert_eq!(
+                    crate::settings::load().data_dir,
+                    dir.join("data/inference-host")
+                );
+            }
             #[cfg(target_os = "linux")]
             {
                 assert_eq!(
@@ -236,30 +242,49 @@ mod tests {
             let models = crate::model_catalog::discover(&after.model_dir).unwrap();
             assert_eq!(models["Basalt"][0].file, "sample.basalt");
             let saved = fs::read(target().unwrap()).unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let mode = fs::metadata(target().unwrap()).unwrap().permissions().mode();
+                assert_eq!(mode & 0o077, 0);
+            }
             assert!(save(BTreeMap::from([("model_dir".into(), "relative".into())])).is_err());
             assert_eq!(fs::read(target().unwrap()).unwrap(), saved);
             return;
         }
         let dir = env::temp_dir().join(format!("host-setup-roundtrip-{}", std::process::id()));
+        let cwd = dir.join("other folder");
         fs::create_dir(&dir).unwrap();
-        let mut command = std::process::Command::new(env::current_exe().unwrap());
+        fs::create_dir(&cwd).unwrap();
+        let unrelated = "basalt_server = 'unrelated.exe'";
+        fs::write(cwd.join(LOCAL), unrelated).unwrap();
+        fs::write(cwd.join("settings.toml"), "data_dir = 'unrelated'").unwrap();
+        let exe = env::current_exe().unwrap();
+        // Start a Windows binary with no adjacent settings or launcher, as
+        // if it had just been extracted from the portable archive.
+        #[cfg(not(target_os = "linux"))]
+        let exe = {
+            let portable = dir.join("inference-host.exe");
+            fs::copy(exe, &portable).unwrap();
+            portable
+        };
+        let mut command = std::process::Command::new(exe);
         #[cfg(target_os = "linux")]
         command
-            .env_remove("LLM_CONTROL_SETTINGS")
-            .env_remove("LLM_CONTROL_DATA_DIR")
             .env("XDG_CONFIG_HOME", dir.join("config"))
             .env("XDG_DATA_HOME", dir.join("state"));
-        #[cfg(not(target_os = "linux"))]
-        command.env("LLM_CONTROL_SETTINGS", dir.join(LOCAL));
         let status = command
             .args(["--exact", "setup::tests::local_setup_round_trip"])
-            .current_dir(&dir)
+            .current_dir(&cwd)
             .env(CHILD, &dir)
+            .env_remove("LLM_CONTROL_SETTINGS")
+            .env_remove("LLM_CONTROL_DATA_DIR")
             .env_remove("LLM_MODEL_DIR")
             .env_remove("BASALT_SERVER")
             .env_remove("LLM_ENGINE_DIR")
             .status()
             .unwrap();
+        assert_eq!(fs::read_to_string(cwd.join(LOCAL)).unwrap(), unrelated);
         fs::remove_dir_all(dir).unwrap();
         assert!(status.success());
     }

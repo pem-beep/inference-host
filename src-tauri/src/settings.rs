@@ -55,9 +55,23 @@ struct FileSettings {
     deepseek_config: Option<PathBuf>,
 }
 
-#[cfg(target_os = "linux")]
-pub(crate) fn linux_config() -> Option<PathBuf> {
-    dirs::config_dir().map(|base| base.join("inference-host/settings.local.toml"))
+pub(crate) const LOCAL: &str = "settings.local.toml";
+
+pub(crate) fn is_local(path: &Path) -> bool {
+    path.file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case(LOCAL))
+}
+
+/// Reading and saving must agree even before a local file exists. A portable
+/// app started from another folder must never adopt that folder's settings.
+pub(crate) fn settings_path(explicit: Option<PathBuf>) -> Option<PathBuf> {
+    if let Some(path) = explicit {
+        return std::path::absolute(path).ok();
+    }
+    #[cfg(target_os = "linux")]
+    return dirs::config_dir().map(|base| base.join("inference-host").join(LOCAL));
+    #[cfg(not(target_os = "linux"))]
+    env::current_exe().ok().map(|exe| exe.with_file_name(LOCAL))
 }
 
 /// Machine settings. Precedence, highest first:
@@ -69,35 +83,36 @@ pub(crate) fn linux_config() -> Option<PathBuf> {
 /// 2. settings.local.toml (Linux uses the user config directory by default)
 /// 3. settings.toml (committed, neutral defaults)
 ///
-/// Windows looks in the working directory and beside the executable. A parent
-/// directory must never implicitly select an engine or client settings.
 /// Relative values resolve against the directory of the settings file that
 /// provided them. Only `key = "value"` string lines are parsed; comments (#)
 /// and blank lines are ignored.
-fn read_settings() -> FileSettings {
+fn read_settings(explicit: Option<PathBuf>) -> FileSettings {
     let mut file = FileSettings::default();
-
-    let names: Vec<String> = match env::var("LLM_CONTROL_SETTINGS") {
-        Ok(explicit) => vec![explicit],
-        #[cfg(target_os = "linux")]
-        Err(_) => linux_config().and_then(|p| p.into_os_string().into_string().ok()).into_iter().collect(),
-        #[cfg(not(target_os = "linux"))]
-        Err(_) => vec!["settings.toml".into(), "settings.local.toml".into()],
+    let portable = cfg!(windows) && explicit.is_none();
+    let Some(path) = settings_path(explicit) else {
+        return file;
     };
-    for name in &names {
-        let Some(path) = find_settings_file(name) else {
-            continue;
-        };
-        let base = path
-            .parent()
-            .map(Path::to_path_buf)
-            .unwrap_or_else(|| PathBuf::from("."));
-        let Ok(text) = fs::read_to_string(&path) else {
-            continue;
-        };
-        parse(&text, &mut file, &base);
+    let Some(base) = path.parent() else {
+        return file;
+    };
+    // Windows launchers point at settings.local.toml even before the first
+    // save. Use the same adjacent template that the setup editor will seed.
+    if (portable || (cfg!(windows) && is_local(&path) && !path.exists()))
+        && let Ok(text) = fs::read_to_string(base.join("settings.toml"))
+    {
+        parse(&text, &mut file, base);
     }
-
+    if path.is_file()
+        && let Ok(text) = fs::read_to_string(&path)
+    {
+        parse(&text, &mut file, base);
+    }
+    // Keep checkout data beside the checkout's local file even with an
+    // external Cargo target directory.
+    #[cfg(not(target_os = "linux"))]
+    if is_local(&path) {
+        file.data_dir.get_or_insert_with(|| base.join("data/inference-host"));
+    }
     file
 }
 
@@ -110,14 +125,14 @@ impl AppPaths {
 }
 
 pub fn load() -> AppPaths {
-    let file = read_settings();
+    let file = read_settings(env::var_os("LLM_CONTROL_SETTINGS").map(PathBuf::from));
     #[cfg(not(target_os = "linux"))]
     let home = env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(Path::to_owned))
         .unwrap_or_default();
     #[cfg(not(target_os = "linux"))]
-    let (models, data) = (home.join("models"), home.join("data/llm-control-panel"));
+    let (models, data) = (home.join("models"), home.join("data/inference-host"));
     #[cfg(target_os = "linux")]
     let (models, data) = {
         let data = dirs::data_local_dir().unwrap_or_default().join("inference-host");
@@ -139,24 +154,6 @@ pub fn load() -> AppPaths {
         deepseek_config: env_path("DEEPSEEK_CONFIG_FILE", file.deepseek_config, None),
         runtime_state: data_dir.join("runtime.json"),
     }
-}
-
-fn settings_candidates(name: &str, cwd: &Path, exe_dir: Option<&Path>) -> Vec<PathBuf> {
-    let mut candidates = vec![cwd.join(name)];
-    if let Some(dir) = exe_dir {
-        candidates.push(dir.join(name));
-    }
-    candidates
-}
-
-pub(crate) fn find_settings_file(name: &str) -> Option<PathBuf> {
-    let cwd = env::current_dir().ok()?;
-    let exe_dir = env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(|dir| dir.to_path_buf()));
-    settings_candidates(name, &cwd, exe_dir.as_deref())
-        .into_iter()
-        .find(|path| path.is_file())
 }
 
 // Quoted paths can contain #. Preserve the comment suffix for local setup edits.
@@ -266,20 +263,29 @@ ninfer_helper_image = "tools:python""#, &mut file, Path::new("/opt"));
     }
 
     #[test]
-    fn candidates_are_limited_to_cwd_and_exe_dir() {
-        let release = Path::new("/repo/build/app/release");
-        let candidates =
-            settings_candidates("settings.toml", Path::new("/elsewhere"), Some(release));
-        assert_eq!(candidates[0], PathBuf::from("/elsewhere/settings.toml"));
+    fn explicit_settings_resolve_once_and_replace_defaults() {
         assert_eq!(
-            candidates[1],
-            PathBuf::from("/repo/build/app/release/settings.toml")
+            settings_path(Some("checkout/settings.local.toml".into())).unwrap(),
+            env::current_dir().unwrap().join("checkout/settings.local.toml")
         );
-        assert_eq!(candidates.len(), 2);
+        let dir = env::temp_dir().join(format!("ih-explicit-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("settings.toml"), "data_dir = 'data'").unwrap();
+        let local = dir.join(LOCAL);
+        #[cfg(windows)]
         assert_eq!(
-            settings_candidates("settings.toml", Path::new("/elsewhere"), None).len(),
-            1
+            read_settings(Some(local.clone())).data_dir,
+            Some(dir.join("data"))
         );
+        assert!(read_settings(Some(dir.join("custom.toml"))).data_dir.is_none());
+        fs::write(&local, "model_dir = 'models'").unwrap();
+        let file = read_settings(Some(local));
+        assert_eq!(file.model_dir, Some(dir.join("models")));
+        #[cfg(not(target_os = "linux"))]
+        assert_eq!(file.data_dir, Some(dir.join("data/inference-host")));
+        #[cfg(target_os = "linux")]
+        assert!(file.data_dir.is_none());
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
