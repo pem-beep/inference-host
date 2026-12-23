@@ -3,6 +3,7 @@ import type {
   Backend,
   BackendCapability,
   BootstrapData,
+  EngineControlValue,
   GenerationSettings,
   GenerationToken,
   ModelInfo,
@@ -85,6 +86,16 @@ export function setOverride(runtime: RuntimeSettings, token: GenerationToken, en
   if (enabled) overrides.add(token);
   else overrides.delete(token);
   return { ...runtime, generationOverrides: [...overrides] };
+}
+
+export function setEngineControl(runtime: RuntimeSettings, id: string, value?: EngineControlValue): RuntimeSettings {
+  const controls = { ...runtime.controls };
+  if (value === undefined) delete controls[id];
+  else controls[id] = value;
+  const next = { ...runtime };
+  if (Object.keys(controls).length) next.controls = controls;
+  else delete next.controls;
+  return next;
 }
 
 // Warnings describe reviewed builds. Keep other builds and older presets usable.
@@ -210,8 +221,7 @@ export function defaultRuntime(
   backend: Backend,
   model = (data.enginePaths && configuredModel(data, backend)) || data.models[backend][0],
 ): RuntimeSettings {
-  if (model?.runtimeDefaults) return { ...model.runtimeDefaults };
-  return {
+  const runtime: RuntimeSettings = model?.runtimeDefaults ? { ...model.runtimeDefaults } : {
     backend,
     model: model?.file || "",
     modelId: model?.id || "",
@@ -222,6 +232,13 @@ export function defaultRuntime(
     embeddingHost: false,
     spec: data.capabilities[backend].defaultSpec,
   };
+  // Seed new selections only. Loading an older preset must never add launch flags.
+  const controls: Record<string, EngineControlValue> = {};
+  for (const control of data.capabilities[backend].cli?.controls ?? []) {
+    if (control.default !== undefined) controls[control.id] = control.default;
+  }
+  if (Object.keys(controls).length) runtime.controls = { ...controls, ...runtime.controls };
+  return runtime;
 }
 
 const allEfforts: GenerationSettings["reasoningEffort"][] = ["none", "low", "medium", "high", "xhigh"];

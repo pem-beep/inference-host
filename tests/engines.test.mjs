@@ -12,6 +12,7 @@ import {
   generationDefaults,
   kvSetting,
   samplingWarnings,
+  setEngineControl,
   setOverride,
   resolveEffort,
   settingsForStatus,
@@ -63,6 +64,30 @@ test("a local definition controls its own optional and fixed generation bindings
   const selected = setOverride(runtime, "{reasoningEffort}", true);
   assert.equal(generationBinding(selected, cap, "reasoningEffort").enabled, true);
   assert.equal(generationBinding(selected, cap, "topP").destination, "Saved only");
+});
+
+test("engine control defaults seed new selections without altering existing presets", () => {
+  const data = panel();
+  const before = defaultRuntime(data, "Example");
+  delete before.controls;
+  data.capabilities.Example = { ...example.engine, cli: { ...example.engine.cli, controls: [
+    { id: "threads", label: "Threads", type: "integer", flag: "--threads", default: 0 },
+    { id: "mode", label: "Mode", type: "choice", flag: "--mode", options: ["a", "b"], default: "b" },
+    { id: "cache", label: "Cache", type: "boolean", flag: "--cache", default: false },
+    { id: "scale", label: "Scale", type: "number", flag: "--scale" },
+  ] } };
+  const restore = runtime => settingsForStatus(data, { preset: { runtime, generation: generationDefaults } }).runtime;
+  assert.deepEqual(restore(before), before);
+  const fresh = defaultRuntime(data, "Example");
+  assert.deepEqual(fresh.controls, { threads: 0, mode: "b", cache: false });
+  assert.equal(defaultRuntime(data, "llama.cpp").controls, undefined);
+  const edited = setEngineControl(setEngineControl(before, "scale", 0.5), "mode", "a");
+  assert.deepEqual(restore(edited).controls, { scale: 0.5, mode: "a" });
+  const reset = setEngineControl(edited, "mode");
+  assert.deepEqual(reset.controls, { scale: 0.5 });
+  assert.deepEqual(setEngineControl(reset, "scale"), before);
+  assert.deepEqual(edited.controls, { scale: 0.5, mode: "a" });
+  assert.ok(!Object.hasOwn(before, "controls"));
 });
 
 test("warnings describe the reference build without clamping loaded presets", () => {
