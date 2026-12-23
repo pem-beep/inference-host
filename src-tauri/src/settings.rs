@@ -45,6 +45,7 @@ struct FileSettings {
     ninfer: NinferDocker,
     servers: std::collections::BTreeMap<String, PathBuf>,
     model_dir: Option<PathBuf>,
+    model_profiles: Option<PathBuf>,
     data_dir: Option<PathBuf>,
     llama_server: Option<PathBuf>,
     fast_mtp_server: Option<PathBuf>,
@@ -114,6 +115,13 @@ fn read_settings(explicit: Option<PathBuf>) -> FileSettings {
         file.data_dir.get_or_insert_with(|| base.join("data/inference-host"));
     }
     file
+}
+
+pub(crate) fn model_profiles_path() -> Option<PathBuf> {
+    env::var_os("LLM_MODEL_PROFILES")
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| read_settings(env::var_os("LLM_CONTROL_SETTINGS").map(PathBuf::from)).model_profiles)
 }
 
 impl AppPaths {
@@ -195,6 +203,7 @@ fn parse(text: &str, out: &mut FileSettings, base: &Path) {
             "ninfer_volume" => out.ninfer.volume = value.into(),
             "ninfer_helper_image" => out.ninfer.helper_image = value.into(),
             "model_dir" => out.model_dir = Some(path),
+            "model_profiles" => out.model_profiles = Some(path),
             "data_dir" => out.data_dir = Some(path),
             "llama_server" => out.llama_server = Some(path),
             "fast_mtp_server" => out.fast_mtp_server = Some(path),
@@ -230,6 +239,9 @@ mod tests {
             base,
         );
         assert_eq!(out.model_dir, Some(PathBuf::from("/opt/models")));
+        assert!(out.model_profiles.is_none());
+        parse("model_profiles = 'profiles.json'", &mut out, base);
+        assert_eq!(out.model_profiles, Some(base.join("profiles.json")));
         assert_eq!(out.data_dir, Some(PathBuf::from("/opt/data/panel")));
         assert_eq!(out.llama_server, None);
         assert_eq!(out.pi_models, None);

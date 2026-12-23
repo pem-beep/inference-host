@@ -2,6 +2,8 @@ use std::{collections::BTreeMap, fs, path::Path};
 
 use crate::domain::{INFERNIX, LLAMA_CPP, ModelInfo, NINFER};
 
+pub mod profiles;
+
 pub const GLIMMER_MODEL: &str = "Muse-Glimmer-1.5-30B-GGUF/Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf";
 pub const GLIMMER_DRAFT: &str = "Muse-Glimmer-1.5-30B-GGUF/dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf";
 pub const GLIMMER_VISION: &str = "Muse-Glimmer-1.5-30B-GGUF/mmproj-Muse-Glimmer-1.5-30B-INT4.gguf";

@@ -22,6 +22,7 @@ try {
     INFERENCE_HOST_FIXTURE: work,
     LLM_ENGINE_DIR: directory,
     LLM_MODEL_DIR: work,
+    LLM_MODEL_PROFILES: "",
     LLM_CONTROL_DATA_DIR: work,
     LLM_CONTROL_SETTINGS: join(work, "empty.toml"),
   };

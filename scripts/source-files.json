@@ -71,6 +71,7 @@
   "src-tauri/src/lib.rs",
   "src-tauri/src/main.rs",
   "src-tauri/src/model_catalog.rs",
+  "src-tauri/src/model_catalog/profiles.rs",
   "src-tauri/src/model_targets.rs",
   "src-tauri/src/performance.rs",
   "src-tauri/src/platform.rs",
