@@ -78,9 +78,11 @@ export async function loadBootstrap(): Promise<BootstrapData> {
     : previewData;
 }
 
-export async function openEditor() {
+export type EditorSession = { epoch: number; draft: EditorDraft | null };
+
+export async function openEditor(): Promise<EditorSession | null> {
   if (!window.__TAURI_INTERNALS__) return null;
-  return invoke<{ epoch: number; draft: EditorDraft | null }>("open_editor");
+  return invoke<EditorSession>("open_editor");
 }
 
 export function rememberEditor(epoch: number, revision: number, draft: EditorDraft) {
