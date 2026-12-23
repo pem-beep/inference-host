@@ -58,7 +58,7 @@ Run the check from a source checkout with Node 24 and Rust installed. It exercis
 
 Use the same shell for these commands. Launch the app from that shell using the [quickstart](README.md#quickstart). For future launches set `LLM_ENGINE_DIR` in the launching environment. No rebuild is needed. In Runtime, select a matching model and inspect the command. Start it, check **Test endpoint**, then verify a generated reply from an external client. Save and reload a preset and check stop and restart. Report any skipped checks. To disable an engine, move its definition out of the folder and restart the host.
 
-When a [tray icon](docs/README.md#system-tray) is available, closing the window keeps the host running. Choose **Quit Inference Host** in the tray before restarting to load new definitions or environment settings.
+Minimizing keeps the host running. Close the window with **X** or choose **Quit Inference Host** in the [tray](docs/README.md#system-tray) before restarting to load new definitions or environment settings.
 
 ## Add a client recipe
 

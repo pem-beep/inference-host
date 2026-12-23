@@ -2,7 +2,7 @@
 
 For a native server that accepts command-line arguments, start with [example.json](../examples/engines/example.json). One local JSON file supplies the engine entry, model file matching, preset grouping, defaults, supported controls and launch arguments. No rebuild is needed for those changes.
 
-Restart the host to reread local files. If the [tray icon](README.md#system-tray) is present, choose **Quit Inference Host** there before launching again. Closing the window keeps the current definitions loaded.
+Restart the host to reread local files. Close the window with **X** or choose **Quit Inference Host** in the [tray](README.md#system-tray), then launch the app again. Minimizing keeps the current definitions loaded.
 
 See the [compatibility guide](COMPATIBILITY.md) for the evidence behind built-in controls and the checks to run when adding one.
 

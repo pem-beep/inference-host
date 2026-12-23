@@ -104,7 +104,7 @@ export function EngineImport({ canConfigure, onInstalled, onClose }: {
     </div>
     <div className="engine-import-body">
       {added && review ? <p role="status">
-        Quit and relaunch Inference Host to load <strong>{review.preview.id}</strong>. If you have a tray icon, choose <strong>Quit Inference Host</strong> there.{" "}
+        Close and relaunch Inference Host to load <strong>{review.preview.id}</strong>.{" "}
         {review.preview.engine.cli?.docker ? "Make sure the Docker image is available locally."
           : <>Then choose the server executable in <strong>Local setup</strong>.</>}
       </p> : <>
