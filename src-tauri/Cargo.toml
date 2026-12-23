@@ -23,6 +23,10 @@ tauri-plugin-single-instance = "~2.4.5"
 tauri-plugin-dialog = "2"
 tokio = { version = "1", features = ["io-util", "net", "process", "sync", "time"] }
 
+[target.'cfg(windows)'.dependencies]
+# Tauri gates child webviews behind this feature. Keep the native window on the taskbar.
+tauri = { version = "2", features = ["unstable"] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 dirs = "6"
 rustix = { version = "1", features = ["fs", "process"] }

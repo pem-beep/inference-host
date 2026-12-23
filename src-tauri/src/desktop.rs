@@ -1,16 +1,16 @@
-//! The window is disposable. The event loop owns the runtime and tray.
-use std::sync::{
-    Mutex,
-    atomic::{AtomicBool, Ordering},
-};
-use tauri::{AppHandle, Manager, RunEvent, WebviewWindowBuilder};
+//! Keep the native window alive until the user closes it. On Windows the
+//! webview alone can be released while the window is minimized.
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::{AppHandle, Manager, Window, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
 #[derive(Default)]
 pub(crate) struct Desktop {
-    opening: Mutex<()>,
     confirming: AtomicBool,
-    tray_active: AtomicBool,
+    #[cfg(windows)]
+    minimized: AtomicBool,
+    #[cfg(windows)]
+    updating: std::sync::Mutex<()>,
 }
 
 #[cfg(target_os = "linux")]
@@ -39,57 +39,98 @@ fn has_tray() -> bool {
 }
 
 pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
-    if has_tray() && crate::tray::install(app.handle()).is_ok() {
-        app.state::<Desktop>()
-            .tray_active
-            .store(true, Ordering::Release);
+    if has_tray() {
+        // The taskbar remains usable even if the tray is unavailable.
+        let _ = crate::tray::install(app.handle());
     }
     Ok(())
 }
 
-fn stay_in_tray(tray_active: bool, exit_code: Option<i32>) -> bool {
-    // Closing the last window has no exit code. Quit and restart have one.
-    tray_active && exit_code.is_none()
-}
+#[cfg(not(windows))]
+pub(crate) fn on_window_event(_: &Window, _: &WindowEvent) {}
 
-pub(crate) fn on_event(app: &AppHandle, event: RunEvent) {
-    if let RunEvent::ExitRequested { api, code, .. } = event {
-        if stay_in_tray(
-            app.state::<Desktop>().tray_active.load(Ordering::Acquire),
-            code,
-        ) {
-            api.prevent_exit();
-        }
+#[cfg(windows)]
+pub(crate) fn on_window_event(window: &Window, event: &WindowEvent) {
+    if window.label() != "main" || !matches!(event, WindowEvent::Resized(_)) {
+        return;
     }
-}
-
-pub(crate) fn show(app: &AppHandle) {
-    let app = app.clone();
-    // WebView2 creation can deadlock in a synchronous Windows event handler.
+    let Ok(minimized) = window.is_minimized() else {
+        return;
+    };
+    let desktop = window.state::<Desktop>();
+    if desktop.minimized.swap(minimized, Ordering::AcqRel) == minimized {
+        return;
+    }
+    // WebView2 creation can deadlock in a synchronous window event callback.
+    let window = window.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let desktop = app.state::<Desktop>();
-        let Ok(_opening) = desktop.opening.try_lock() else {
-            return;
-        };
-        if let Err(error) = restore(&app) {
-            app.dialog()
-                .message(format!("Could not open Inference Host. {error}"))
+        let desktop = window.state::<Desktop>();
+        let _guard = desktop.updating.lock().unwrap();
+        if let Err(error) = sync_webview(&window)
+            && matches!(window.is_minimized(), Ok(false))
+        {
+            window
+                .dialog()
+                .message(format!(
+                    "Could not restore the interface. Minimize and restore to retry. {error}"
+                ))
                 .show(|_| {});
         }
     });
 }
 
-fn restore(app: &AppHandle) -> tauri::Result<()> {
-    let config = &app.config().app.windows[0];
-    let window = match app.get_webview_window(&config.label) {
-        Some(window) => window,
-        None => WebviewWindowBuilder::from_config(app, config)?.build()?,
-    };
-    if window.is_minimized()? {
-        window.unminimize()?;
+#[derive(Debug, PartialEq)]
+#[cfg(any(windows, test))]
+enum Action {
+    Release,
+    Recreate,
+    Keep,
+}
+
+#[cfg(any(windows, test))]
+fn transition(minimized: bool, attached: bool) -> Action {
+    match (minimized, attached) {
+        (true, true) => Action::Release,
+        (false, false) => Action::Recreate,
+        _ => Action::Keep,
     }
-    window.show()?;
-    window.set_focus()
+}
+
+#[cfg(windows)]
+fn sync_webview(window: &Window) -> tauri::Result<()> {
+    // Recheck the current state after taking the lock. A quick minimize/restore
+    // can finish before the first worker starts.
+    let view = window.get_webview(window.label());
+    match transition(window.is_minimized()?, view.is_some()) {
+        Action::Release => view.unwrap().close()?,
+        Action::Recreate => {
+            let config = &window.config().app.windows[0];
+            let view = window.add_child(
+                tauri::webview::WebviewBuilder::from_config(config).auto_resize(),
+                tauri::PhysicalPosition::new(0, 0),
+                window.inner_size()?,
+            )?;
+            if window.is_focused()? {
+                view.set_focus()?;
+            }
+        }
+        Action::Keep => {}
+    }
+    Ok(())
+}
+
+pub(crate) fn show(app: &AppHandle) {
+    #[cfg(windows)]
+    let window = app.get_window("main");
+    #[cfg(not(windows))]
+    let window = app.get_webview_window("main");
+    if let Some(window) = window {
+        if window.is_minimized().unwrap_or(false) {
+            let _ = window.unminimize();
+        }
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
 }
 
 pub(crate) fn quit(app: &AppHandle) {
@@ -124,13 +165,13 @@ pub(crate) fn quit(app: &AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::stay_in_tray;
+    use super::{Action, transition};
 
     #[test]
-    fn only_last_window_close_with_a_tray_keeps_the_host_alive() {
-        assert!(stay_in_tray(true, None));
-        assert!(!stay_in_tray(false, None));
-        assert!(!stay_in_tray(true, Some(0)));
-        assert!(!stay_in_tray(true, Some(1)));
+    fn only_the_webview_follows_the_latest_minimize_state() {
+        assert_eq!(transition(true, true), Action::Release);
+        assert_eq!(transition(true, false), Action::Keep);
+        assert_eq!(transition(false, false), Action::Recreate);
+        assert_eq!(transition(false, true), Action::Keep);
     }
 }

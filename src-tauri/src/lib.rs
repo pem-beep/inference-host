@@ -278,6 +278,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(desktop::Desktop::default())
         .setup(desktop::setup)
+        .on_window_event(desktop::on_window_event)
         .manage(editor::Editor::default())
         .manage(AppState {
             paths: tokio::sync::RwLock::new(paths),
@@ -309,7 +310,6 @@ pub fn run() {
             start_runtime,
             stop_runtime,
         ])
-        .build(tauri::generate_context!())
-        .expect("failed to build Inference Host")
-        .run(desktop::on_event);
+        .run(tauri::generate_context!())
+        .expect("failed to run Inference Host");
 }
