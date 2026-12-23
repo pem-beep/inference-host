@@ -35,6 +35,8 @@ AGENTS.local.md
 *.basalt
 *.safetensors
 /public-export/
+/release/
+/THIRD-PARTY-NOTICES.txt
 
 # Private maintenance guides and captures
 /docs/local/
