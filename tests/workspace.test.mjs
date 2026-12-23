@@ -4,13 +4,61 @@ import { createServer } from "vite";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-test("production workspace exposes hosting and storage controls", async () => {
-  const server = await createServer({
+function workspaceServer() {
+  return createServer({
     configFile: false,
     optimizeDeps: { noDiscovery: true, include: [] },
     server: { middlewareMode: true, hmr: false, ws: false, watch: null },
     appType: "custom",
   });
+}
+
+test("first-run setup guides local paths without masking locked or existing settings", async () => {
+  const server = await workspaceServer();
+  try {
+    const { Setup } = await server.ssrLoadModule("/src/Setup.tsx");
+    const { EnginePanel } = await server.ssrLoadModule("/src/panels/EnginePanel.tsx");
+    const { previewCapabilities } = await server.ssrLoadModule("/src/engines.ts");
+    const { defaultRuntime } = await server.ssrLoadModule("/src/runtimeSettings.ts");
+    const { default: docker } = await server.ssrLoadModule("/examples/engines/docker.json");
+    const { default: custom } = await server.ssrLoadModule("/examples/engines/example.json");
+    const capabilities = {
+      ...previewCapabilities, [docker.id]: docker.engine,
+      [custom.id]: { ...custom.engine, cli: { ...custom.engine.cli, extension: "weights" } },
+    };
+    const fresh = {
+      modelDir: "unused-default", modelDirExists: false, enginePaths: {}, presets: [],
+      capabilities, status: { phase: "stopped" }, engineWarnings: [],
+      models: Object.fromEntries(Object.keys(capabilities).map(id => [id, []])),
+    };
+    const setup = (initialBackend, overrides = {}) => renderToStaticMarkup(createElement(Setup, {
+      data: { ...fresh, ...overrides }, initialBackend,
+    }));
+    const first = setup();
+    assert.match(first, /ggml-org\/llama.cpp\/releases.*\.gguf.*Top level only.*llama-server.exe or llama-server/s);
+    assert.doesNotMatch(first, /Path not found|unused-default/);
+    assert.match(setup("Infernix"), /\.infernix or \.ninfer/);
+    assert.match(setup("Basalt"), /\.basalt · Top level only/);
+    assert.doesNotMatch(setup("Basalt"), /llama-server|releases/);
+    assert.doesNotMatch(setup(docker.id), /Server executable|separate downloads/);
+    assert.match(setup(custom.id), /\.weights · Top level only.*Server executable/s);
+    assert.match(setup("llama.cpp", { lockedKeys: ["LLM_MODEL_DIR"] }), /Path not found.*LLM_MODEL_DIR.*readOnly.*unused-default/s);
+    const configured = setup("llama.cpp", { enginePaths: { LLAMA_SERVER: { path: "server", exists: true } } });
+    assert.match(configured, /Path not found.*unused-default.*server/s);
+    assert.doesNotMatch(configured, /Copy llama.cpp|Set up later/);
+    const empty = id => renderToStaticMarkup(createElement(EnginePanel, {
+      data: fresh, runtime: defaultRuntime(fresh, id), dockerNames: null,
+    }));
+    assert.match(empty("Infernix"), /\.infernix or \.ninfer.*Models → Rescan files/s);
+    assert.match(empty("Strata"), /strata-\*\.json/);
+    assert.doesNotMatch(empty("Strata"), /unused-default/);
+  } finally {
+    await server.close();
+  }
+});
+
+test("production workspace exposes hosting and storage controls", async () => {
+  const server = await workspaceServer();
   try {
     const { TabBar } = await server.ssrLoadModule("/src/TabBar.tsx");
     const { default: Inventory } = await server.ssrLoadModule("/src/Inventory.tsx");

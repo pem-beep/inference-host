@@ -15,4 +15,12 @@ export function byEngine<T>(value: (id: keyof typeof engines) => T) {
   ) as Record<Backend, T>;
 }
 
+export function modelFormats(id: Backend, engine: BackendCapability) {
+  if (engine.cli) return [`.${engine.cli.extension}`];
+  if (id === "Infernix") return [".infernix", ".ninfer"];
+  if (id === "NInfer") return [".ninfer"];
+  if (id === "Strata") return ["strata-*.json"];
+  return [];
+}
+
 export const previewCapabilities = engines as Record<Backend, BackendCapability>;

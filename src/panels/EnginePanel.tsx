@@ -1,5 +1,5 @@
 import { vq2Warning } from "../engineAudit";
-import { engineIds } from "../engines";
+import { engineIds, modelFormats } from "../engines";
 import {
   contexts,
   defaultRuntime,
@@ -102,8 +102,13 @@ export function EnginePanel({
           ))}
         </select>
       </Field>
-      {cli && !models.length && (
-        <p>Place a .{cli.extension} file in {data.modelDir} and rescan under Models.</p>
+      {!models.length && (
+        <p className="model-empty" role="status">
+          {runtime.backend === "Strata"
+            ? <>Choose a prepared Strata folder containing <code>strata-*.json</code> files in Local setup.</>
+            : <>Choose a folder in Local setup or place <code>{modelFormats(runtime.backend, capability).join(" or ")}</code> files
+              directly in <code>{data.modelDir}</code>. Then select <strong>Models → Rescan files</strong>.</>}
+        </p>
       )}
       <div className="field-grid">
         <Field label="Context per session" badge="Restart">

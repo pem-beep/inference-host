@@ -119,3 +119,5 @@
 .client-actions { align-items: center; justify-content: space-between; margin-top: 20px; }
 .client-actions small { color: var(--muted); }
 .client-actions button { border-color: var(--accent); color: var(--accent); }
+.model-empty { margin: -3px 0 16px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.model-empty strong, .model-empty code { color: var(--ink); }

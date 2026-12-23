@@ -3,11 +3,17 @@
 .setup-dialog .preset-dialog-header h2 { display: flex; align-items: center; gap: 11px; margin: 0; font-size: 23px; }
 .setup-dialog .preset-close { width: 32px; height: 32px; }
 .setup-dialog .preset-close:hover { color: var(--ink); background: var(--surface-2); }
-.setup-dialog h2 svg { color: var(--accent); }
+.setup-guide > svg, .setup-dialog h2 svg { color: var(--accent); }
 .setup-dialog fieldset { min-width: 0; margin: 0; border: 0; padding: 20px 24px 22px; }
 .setup-dialog .field { margin-bottom: 17px; }
 .setup-dialog .field:last-child { margin-bottom: 0; }
 .setup-dialog .field > span { flex-wrap: wrap; gap: 3px 12px; }
+.setup-guide { display: flex; gap: 11px; padding: 13px 14px; margin-bottom: 17px; border: 1px solid var(--line); border-radius: 9px; background: var(--paper); font-size: 13px; overflow-wrap: anywhere; }
+.setup-guide p { margin-top: 3px; }
+.setup-guide button, .setup-guide code { margin-top: 8px; color: var(--accent); font-size: 12px; }
+.setup-guide button { padding: 0; background: none; border: 0; font-weight: 600; }
+.setup-guide button:hover { text-decoration: underline; }
+.setup-guide code { display: block; user-select: all; }
 .setup-dialog .setup-path { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 9px; }
 .setup-path input { font: 12px var(--font-mono); text-overflow: ellipsis; }
 .setup-path input:read-only { color: var(--muted); background: var(--paper); }
