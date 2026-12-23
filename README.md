@@ -42,7 +42,7 @@ npm.cmd ci
 ```sh
 npm ci
 npm run tauri build -- --no-bundle
-./src-tauri/target/release/llm-control-panel
+./src-tauri/target/release/inference-host
 ```
 
 ### 2. Choose your files

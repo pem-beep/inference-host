@@ -403,7 +403,7 @@ mod tests {
     #[test]
     fn local_engine_round_trip() {
         use std::{env, fs, process::Command};
-        const CHILD: &str = "LLM_PANEL_TEST_ENGINE_CHILD";
+        const CHILD: &str = "INFERENCE_HOST_TEST_ENGINE_CHILD";
         if let Some(dir) = env::var_os(CHILD) {
             let dir = std::path::PathBuf::from(dir);
             let paths = paths_with_model(&dir);
@@ -797,7 +797,7 @@ mod tests {
 
     #[test]
     fn ninfer_plan_carries_kv_capacity_and_spec() {
-        let dir = std::env::temp_dir().join(format!("llm-panel-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("inference-host-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let paths = paths_with_model(&dir);
 

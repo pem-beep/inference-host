@@ -21,7 +21,7 @@ For a [Linux desktop build](README.md#linux-desktop), run the equivalent command
 export LLM_ENGINE_DIR="$PWD/examples/engines"
 export EXAMPLE_SERVER="$PWD/bin/llama.cpp/llama-server"
 npm run check:engines -- "$LLM_ENGINE_DIR"
-./src-tauri/target/release/llm-control-panel
+./src-tauri/target/release/inference-host
 ```
 
 The environment variables apply to this shell and its children. The validation command checks definitions without starting any server or requiring a GPU or model. A missing executable is reported separately when you select the engine. The browser preview only shows built-ins.

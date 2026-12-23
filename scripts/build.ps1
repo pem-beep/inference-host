@@ -15,11 +15,11 @@ npm.cmd run tauri build
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $release = Join-Path $metadata.target_directory 'release'
-$app = Join-Path $release 'llm-control-panel.exe'
+$app = Join-Path $release 'inference-host.exe'
 if (!(Test-Path -LiteralPath $app -PathType Leaf)) { throw "Missing build output $app" }
 
 # Keep the developer's local settings in the checkout. Never overwrite settings
-# in an existing installation. Distribute only the executable and neutral template.
+# in an existing installation. Release packages use an explicit file list.
 $template = Join-Path $release 'settings.toml'
 if (!(Test-Path -LiteralPath $template)) {
   Copy-Item -LiteralPath 'settings.toml' -Destination $template

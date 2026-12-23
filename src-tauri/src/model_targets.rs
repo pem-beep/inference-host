@@ -317,7 +317,7 @@ mod tests {
 
     #[test]
     fn deepseek_updates_local_model_and_preserves_other_settings() {
-        let dir = std::env::temp_dir().join(format!("llm-panel-deepseek-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("inference-host-deepseek-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("cordis.patch.yml");
         let source = "- id: llm-pi-ai\n  config:\n    providers:\n      local-llm:\n        baseURL: http://127.0.0.1:8080/v1\n        models:\n          - id: old\n            contextWindow: 4096\n      other:\n        baseURL: https://example.com\n- id: agent-default-model\n  config:\n    provider: local-llm\n    model: old\n- id: unrelated\n  config:\n    enabled: true\n";
@@ -336,7 +336,7 @@ mod tests {
 
     #[test]
     fn strata_pi_target_replaces_previous_vision_model_and_sets_default() {
-        let dir = std::env::temp_dir().join(format!("llm-panel-strata-pi-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("inference-host-strata-pi-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("models.json");
         std::fs::write(
@@ -372,7 +372,7 @@ mod tests {
 
     #[test]
     fn pi_write_updates_model_and_startup_default() {
-        let dir = std::env::temp_dir().join(format!("llm-panel-pi-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("inference-host-pi-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let models_path = dir.join("models.json");
         std::fs::write(
@@ -435,7 +435,7 @@ mod tests {
     #[test]
     fn hermes_write_updates_default_and_upserts_provider() {
         let dir =
-            std::env::temp_dir().join(format!("llm-panel-hermes-test-{}", std::process::id()));
+            std::env::temp_dir().join(format!("inference-host-hermes-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let config_path = dir.join("config.yaml");
         std::fs::write(
@@ -546,7 +546,7 @@ telemetry:
             return;
         }
         let dir =
-            std::env::temp_dir().join(format!("llm-panel-hermes-real-{}", std::process::id()));
+            std::env::temp_dir().join(format!("inference-host-hermes-real-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let copy = dir.join("config.yaml");
         std::fs::copy(&path, &copy).unwrap();
@@ -580,7 +580,7 @@ telemetry:
     #[test]
     fn hermes_write_appends_provider_when_missing() {
         let dir =
-            std::env::temp_dir().join(format!("llm-panel-hermes-test2-{}", std::process::id()));
+            std::env::temp_dir().join(format!("inference-host-hermes-test2-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let config_path = dir.join("config.yaml");
         std::fs::write(&config_path, "model:\n  default: old-model\n").unwrap();
