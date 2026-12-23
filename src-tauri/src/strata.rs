@@ -228,18 +228,36 @@ pub fn prepare(paths: &AppPaths, preset: &Preset) -> Result<(), String> {
     );
     replace_arg(&mut cfg, "--kv", preset.runtime.kv_type.clone());
     replace_arg(&mut cfg, "--spec", "4".into());
-    let g = &preset.generation;
-    cfg["sampling"] = json!({"temperature": g.temperature, "top_k": g.top_k, "top_p": g.top_p,
-        "min_p": g.min_p, "presence_penalty": g.presence_penalty,
-        "frequency_penalty": g.frequency_penalty, "repetition_penalty": g.repeat_penalty});
+    cfg["sampling"] = sampling_defaults(&preset.generation);
     fs::create_dir_all(&paths.data_dir).map_err(|e| e.to_string())?;
     let text = serde_json::to_string_pretty(&cfg).map_err(|e| e.to_string())?;
     fs::write(paths.data_dir.join("strata-runtime.json"), text).map_err(|e| e.to_string())
 }
 
+fn sampling_defaults(g: &crate::domain::GenerationSettings) -> Value {
+    json!({
+        "temperature": g.temperature, "top_k": g.top_k, "top_p": g.top_p, "min_p": g.min_p,
+        "presence_penalty": g.presence_penalty, "frequency_penalty": g.frequency_penalty,
+        "repetition_penalty": g.repeat_penalty,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_bound_generation_values_reach_the_server_configuration() {
+        let settings = crate::domain::GenerationSettings {
+            temperature: 0.5, top_k: 37, top_p: 0.875, min_p: 0.125,
+            presence_penalty: 0.25, frequency_penalty: 0.75, repeat_penalty: 1.25,
+            max_tokens: 512, reasoning_effort: "high".into(),
+        };
+        assert_eq!(sampling_defaults(&settings), json!({
+            "temperature": 0.5, "top_k": 37, "top_p": 0.875, "min_p": 0.125,
+            "presence_penalty": 0.25, "frequency_penalty": 0.75, "repetition_penalty": 1.25,
+        }));
+    }
+
     #[test]
     fn configuration_selection_cannot_escape_strata_directory() {
         let dir = Path::new("/strata");
