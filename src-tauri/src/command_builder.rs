@@ -863,6 +863,76 @@ mod tests {
     }
 
     #[test]
+    fn local_companions_follow_the_saved_protocol_and_alias() {
+        use std::{env, fs, process::Command};
+        const CHILD: &str = "IH_PROFILE_TEST_DIR";
+        // Use isolated registry and settings for both the installed and removed cases.
+        if let Some(dir) = env::var_os(CHILD) {
+            let dir = std::path::PathBuf::from(dir);
+            let paths = paths_with_model(&dir);
+            let store = crate::preset_store::PresetStore::new(dir.clone());
+            assert!(profiles::warnings().is_empty());
+            if env::var_os("LLM_MODEL_PROFILES").is_none() {
+                let saved = store.load().unwrap();
+                assert_eq!(saved.len(), 1);
+                assert!(build(&paths, &saved[0]).unwrap_err().contains("FastMTP profile changed"));
+                return;
+            }
+            crate::platform::test_executable(&paths.llama_server);
+            crate::platform::test_executable(&paths.fast_mtp_server);
+            let catalog = crate::model_catalog::discover(&dir).unwrap();
+            let models = &catalog[LLAMA_CPP];
+            assert_eq!(models.len(), 2);
+            let mut config = preset(0, "none");
+            config.runtime = models.iter().find(|m| m.id == "quick").unwrap().runtime_defaults.clone().unwrap();
+            let plan = build(&paths, &config).unwrap();
+            assert_eq!(plan.program, paths.fast_mtp_server.display().to_string());
+            assert!(plan.args.windows(2).any(|p| p == ["--spec-type", "draft-mtp"]));
+            assert!(plan.args.contains(&dir.join("draft file.gguf").display().to_string()));
+            store.save(config.clone()).unwrap();
+            fs::remove_file(dir.join("draft file.gguf")).unwrap();
+            assert!(build(&paths, &config).unwrap_err().contains("FastMTP draft missing"));
+            config.runtime.spec = "none".into();
+            assert!(build(&paths, &config).unwrap_err().contains("FastMTP profile changed"));
+
+            config.runtime = models.iter().find(|m| m.id == "images").unwrap().runtime_defaults.clone().unwrap();
+            config.runtime.model_id = "saved-id".into();
+            let plan = build(&paths, &config).unwrap();
+            assert_eq!(plan.program, paths.llama_server.display().to_string());
+            assert!(plan.args.windows(2).any(|p| p == ["--alias", "saved-id"]));
+            assert!(plan.args.contains(&dir.join("nested/vision.gguf").display().to_string()));
+            assert!(plan.args.windows(2).any(|p| p == ["--spec-type", "draft-dflash2"]));
+            config.runtime.model = "nested/vision.gguf".into();
+            config.runtime.spec = "none".into();
+            config.runtime.vision = false;
+            assert!(build(&paths, &config).is_err());
+            return;
+        }
+        let dir = env::temp_dir().join(format!("ih-profiles-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        fs::create_dir(dir.join("nested")).unwrap();
+        for file in ["main.gguf", "draft file.gguf", "nested/model.gguf", "nested/vision.gguf", "dflash.gguf"] {
+            fs::write(dir.join(file), []).unwrap();
+        }
+        let profiles = dir.join("profiles.local.json");
+        fs::write(&profiles, r#"{"version":1,"models":[
+            {"file":"main.gguf","alias":"quick","draft":{"kind":"fastMtp","file":"draft file.gguf"}},
+            {"file":"nested/model.gguf","alias":"images","projector":"nested/vision.gguf",
+             "draft":{"kind":"dflash2","file":"dflash.gguf"}}
+        ]}"#).unwrap();
+        for installed in [true, false] {
+            let mut test = Command::new(env::current_exe().unwrap());
+            test.args(["--exact", "command_builder::tests::local_companions_follow_the_saved_protocol_and_alias"])
+                .env(CHILD, &dir).env("LLM_CONTROL_SETTINGS", dir.join("empty.toml"))
+                .env_remove("LLM_ENGINE_DIR").env_remove("LLM_MODEL_PROFILES");
+            if installed { test.env("LLM_MODEL_PROFILES", &profiles); }
+            let output = test.output().unwrap();
+            assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stdout));
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn glimmer_bundle_only_exposes_target_and_respects_optional_files() {
         let profile = profiles::builtin(DraftKind::Dflash2);
         let target = &profile.file;
