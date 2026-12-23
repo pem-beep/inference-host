@@ -40,7 +40,7 @@ const settings = (check ? readFileSync("settings.toml") : git("show", tree + ":s
 for (const line of settings.split(/\r?\n/)) {
   const entry = line.trim();
   if (!entry || entry.startsWith("#")) continue;
-  if (!/^(?:model_dir = "models"|data_dir = "data\/llm-control-panel"|[a-z0-9_]+ = "")$/.test(entry)) {
+  if (!/^(?:model_dir = "models"|data_dir = "data\/inference-host"|[a-z0-9_]+ = "")$/.test(entry)) {
     throw Error("Keep settings.toml neutral. Put personal paths in settings.local.toml.");
   }
 }

@@ -11,9 +11,9 @@
 #
 # Linux defaults to $XDG_CONFIG_HOME/inference-host/settings.local.toml
 # (usually ~/.config/inference-host/settings.local.toml).
-# Windows run.bat and dev.bat select settings.local.toml if present, unless you
-# set LLM_CONTROL_SETTINGS. An explicit file replaces both defaults.
-# On Windows the app searches its working directory and the executable folder.
+# On Windows, run.bat and dev.bat use the checkout's settings.local.toml.
+# The portable build reads and writes settings beside inference-host.exe.
+# Set LLM_CONTROL_SETTINGS to select a different file explicitly.
 # Relative paths resolve beside the settings file. Use forward slashes.
 
 # Folder scanned for models: *.gguf for llama.cpp, *.ninfer for NInfer,
@@ -22,7 +22,7 @@
 model_dir = "models"
 
 # Where presets and runtime state are stored.
-data_dir = "data/llm-control-panel"
+data_dir = "data/inference-host"
 
 # Path to llama-server (llama-server.exe on Windows). Leave empty if unused.
 llama_server = ""
