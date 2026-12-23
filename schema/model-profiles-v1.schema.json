@@ -1,0 +1,45 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Inference Host llama.cpp model profiles v1",
+  "description": "All files are relative to the model directory. The host checks for conflicts with existing profiles.",
+  "type": "object", "additionalProperties": false,
+  "required": ["version", "models"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "const": 1 },
+    "models": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["file"],
+        "properties": {
+          "file": { "$ref": "#/definitions/gguf" },
+          "alias": { "$ref": "#/definitions/name" },
+          "label": { "$ref": "#/definitions/name" },
+          "context": { "type": "integer", "minimum": 1, "maximum": 4294967295 },
+          "projector": { "$ref": "#/definitions/gguf" },
+          "draft": {
+            "type": "object", "additionalProperties": false,
+            "required": ["kind", "file"],
+            "properties": {
+              "kind": { "enum": ["dflash2", "fastMtp"] },
+              "file": { "$ref": "#/definitions/gguf" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "gguf": {
+      "type": "string",
+      "description": "Use forward slashes, including on Windows. Name the file relative to the shared model folder.",
+      "pattern": "^([^/]*[^/. ]/)*[^/]+\\.[gG][gG][uU][fF]$",
+      "not": { "pattern": "[\\\\:*?<>\"|\\u0000-\\u001f\\u007f-\\u009f]" }
+    },
+    "name": {
+      "type": "string", "pattern": "^\\S(.*\\S)?$",
+      "not": { "pattern": "[\\u0000-\\u001f\\u007f-\\u009f]" }
+    }
+  }
+}
