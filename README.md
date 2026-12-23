@@ -2,13 +2,13 @@
 
 <p align="center">
   <a href="#quickstart"><strong>Quickstart</strong></a> ·
+  <a href="#add-your-own-engine">Add your own engine</a> ·
   <a href="#engines">Engines</a> ·
   <a href="#connect-a-client">Connect a client</a> ·
-  <a href="docs/README.md">Screenshots</a> ·
-  <a href="docs/ENGINES.md">Add an engine</a>
+  <a href="docs/README.md">Screenshots</a>
 </p>
 
-**Switch inference engines without changing your client’s endpoint.** Run GGUF models with llama.cpp, switch to Basalt for Qwen4, and save a preset for each model and engine.
+**Switch inference engines without changing your client’s endpoint.** Choose a built-in engine or [add your own with one JSON file](#add-your-own-engine). Save presets for each model and engine.
 
 Inference Host manages one local server at a time on Windows or [Linux (experimental)](docs/README.md#linux-desktop). Your client connects directly to the active engine at `http://127.0.0.1:8080/v1`.
 
@@ -55,9 +55,71 @@ Open **Runtime → Connect client** and select the served model. Copy a snippet 
 
 [Merge the snippet into your client configuration](docs/README.md#connect-a-client) and send a short prompt. Check the model ID whenever you switch models.
 
+## Add your own engine
+
+**One shareable JSON file, no rebuild.** The JSON defines which model files to show and how to launch the server. You can share it across machines without including any local paths.
+
+On each machine, open **Local setup**, choose the engine and click **Browse** beside **Server executable**. Select the `.exe` on Windows or the executable on Linux, then click **Save paths**. Inference Host stores the path in `settings.local.toml`. The JSON stays the same.
+
+The server must accept command-line arguments and expose an OpenAI-compatible API at `http://127.0.0.1:8080/v1`.
+
+<details>
+<summary><strong>Try it with a second llama-server build</strong> · Full JSON and launch commands</summary>
+
+Create an `engines.local` folder beside the app and save this as `llama-alt.json` inside it.
+
+```json
+{
+  "version": 1,
+  "id": "LlamaAlt",
+  "engine": {
+    "summary": "Native / GGUF",
+    "defaultContext": 8192,
+    "generationEfforts": ["none"],
+    "kvTypes": ["f16"], "defaultKvType": "f16",
+    "specOptions": ["none"], "defaultSpec": "none",
+    "cli": {
+      "extension": "gguf",
+      "env": "LLAMA_ALT_SERVER",
+      "args": [
+        "--model", "{model}", "--alias", "{alias}",
+        "--host", "127.0.0.1", "--port", "8080",
+        "--ctx-size", "{totalContext}", "--parallel", "{concurrency}"
+      ]
+    }
+  }
+}
+```
+
+Close Inference Host and run the command for your platform from the extracted app folder. Set `LLM_ENGINE_DIR` on each launch and use only definitions you trust.
+
+**Windows · PowerShell**
+
+```powershell
+$env:LLM_ENGINE_DIR = (Resolve-Path .\engines.local).Path
+.\inference-host.exe
+```
+
+**Linux**
+
+```sh
+LLM_ENGINE_DIR="$PWD/engines.local" ./inference-host
+```
+
+1. In **Local setup**, choose **LlamaAlt** and browse to the second `llama-server` executable. Both builds share the model folder. Select **Save paths**.
+2. Pick a GGUF model in **Runtime**. Open **Runtime diagnostics → Inspect command** to see its path in place of `{model}`.
+
+`LLAMA_ALT_SERVER` names the setting that holds the executable path. You can leave the environment variable unset when you use **Local setup**.
+
+For a different server, choose a unique `id` and `cli.env`, then match the extension, options and flags to its CLI. For example, if the server expects `--weights` instead of `--model`, use `["--weights", "{model}"]` in `args`.
+
+</details>
+
+[Definition guide](docs/ENGINES.md) · [Validate a definition](docs/ENGINES.md#test-a-definition-without-a-server) · [Native example with metrics](examples/engines/example.json) · [Docker example](examples/engines/docker.json)
+
 ## Engines
 
-Use **Engines → Manage engines** to choose which engines appear. Hiding an engine preserves its presets and files.
+Use **Manage engines** on the [Engines page](docs/README.md#engines) to choose which engines appear. Hiding an engine preserves its presets and files.
 
 | Engine | Files | Local settings |
 | --- | --- | --- |
@@ -67,7 +129,7 @@ Use **Engines → Manage engines** to choose which engines appear. Hiding an eng
 | [Strata](https://github.com/Niko1221/Strata) | [Configs](docs/README.md#docker-and-strata) | `strata_dir` |
 | [NInfer](https://github.com/Neroued/ninfer) | `.ninfer` | [Docker setup](docs/README.md#docker-and-strata) |
 
-[Check model compatibility](docs/COMPATIBILITY.md) or [add a compatible server with JSON](docs/ENGINES.md). Start with the [native](examples/engines/example.json) or [Docker](examples/engines/docker.json) example. No rebuild is required.
+[Check model and engine compatibility](docs/COMPATIBILITY.md).
 
 ## Monitoring
 
