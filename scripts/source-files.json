@@ -143,6 +143,7 @@
   "src/useRuntime.ts",
   "src/useRuntimeEvents.ts",
   "src/vite-env.d.ts",
+  "src/wave.svg",
   "tests/basalt.test.mjs",
   "tests/client-configs.test.mjs",
   "tests/engines.test.mjs",

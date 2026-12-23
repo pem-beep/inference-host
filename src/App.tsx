@@ -52,10 +52,12 @@ export default function App() {
   // undefined only until the user has opened or dismissed first-run setup.
   const [setup, setSetup] = useState<boolean>();
   if (!all || !runtime) {
+    if (!error) return null;
     return (
-      <main className="loading">
-        <div className="eyebrow">INFERENCE HOST</div>
-        <h1>{error || "Loading local catalogue..."}</h1>
+      <main className="startup-error" role="alert">
+        <h1>Couldn’t open Inference Host</h1>
+        <p>{error}</p>
+        <button type="button" className="primary" onClick={() => window.location.reload()}>Try again</button>
       </main>
     );
   }

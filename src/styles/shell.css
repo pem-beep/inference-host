@@ -1,5 +1,37 @@
 main { max-width: 1512px; margin: auto; padding: 0 clamp(20px, 3vw, 48px) 48px; }
-.loading { display: grid; align-content: center; min-height: 100vh; }
+.startup { display: none; }
+#root:empty + .startup {
+  display: grid; place-content: center; justify-items: center; gap: 20px;
+  min-height: 100vh; padding-bottom: 17vh;
+  background:
+    url("../wave.svg") center bottom / 100% 53vh no-repeat,
+    radial-gradient(ellipse 65% 46% at 72% 95%, #ff64151a, transparent),
+    radial-gradient(ellipse 45% 35% at 12% 87%, #db283014, transparent),
+    #101114;
+}
+.startup h1 {
+  display: flex; align-items: center; gap: .36em;
+  font-size: clamp(28px, 4vw, 60px); line-height: 1.1; color: #faf8f6;
+}
+.startup img { width: 1.12em; height: 1.12em; }
+.startup p {
+  display: flex; align-items: center; gap: 10px;
+  color: #bcbcc4; font: 13px var(--font-mono);
+}
+.startup p::before {
+  content: ""; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 10px #ff824d80;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .startup p::before { animation: pulse-startup 1s ease-in-out infinite alternate; }
+  @keyframes pulse-startup { to { opacity: .35; } }
+}
+.startup-error {
+  display: grid; align-content: center; justify-items: start; gap: 18px;
+  max-width: 640px; min-height: 100vh; overflow-wrap: anywhere;
+}
+.startup-error p { color: var(--muted); white-space: pre-wrap; }
+.startup-error button { padding: 9px 16px; border-radius: 8px; }
 .eyebrow { font: 600 11px var(--font-mono); color: var(--muted); text-transform: uppercase; letter-spacing: .09em; }
 .masthead, .brand, .endpoint, .tabbar, .runtime-strip { display: flex; align-items: center; }
 .masthead { min-height: 78px; border-bottom: 1px solid var(--line); gap: clamp(24px,4vw,68px); margin-bottom: 24px; }
