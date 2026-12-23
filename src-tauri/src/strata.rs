@@ -97,6 +97,7 @@ pub fn discover(dir: &Path) -> Result<Vec<ModelInfo>, String> {
                 vision: false,
                 embedding_host: false,
                 generation_overrides: Vec::new(),
+                controls: Default::default(),
             }),
         });
     }

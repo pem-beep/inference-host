@@ -66,6 +66,7 @@ pub(super) fn preview(registry: &Registry, source: &str) -> Result<Preview, Stri
         vision: false,
         embedding_host: false,
         generation_overrides: Vec::new(),
+        controls: cli.control_defaults(),
     };
     let base = Path::new(if cfg!(windows) {
         r"C:\Example"

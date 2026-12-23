@@ -89,13 +89,15 @@ impl Cli {
             return Err("cli.args requires {model}".into());
         }
         let mut flags = self.args.iter().filter_map(|arg| match arg {
-            Argument::Literal(value) => Some(value.as_str()),
+            Argument::Literal(value) => Some(value.split_once('=').map_or(value.as_str(), |(key, _)| key)),
             _ => None,
         }).collect::<std::collections::BTreeSet<_>>();
         let optional = self.optional_args.iter().map(|(flag, _)| (flag, "cli.optionalArgs"));
-        for (flag, field) in optional.chain(self.kv_pool_flag.iter().map(|flag| (flag, "cli.kvPoolFlag"))) {
+        let pool = self.kv_pool_flag.iter().map(|flag| (flag, "cli.kvPoolFlag"));
+        let custom = self.controls.iter().map(|control| (&control.flag, "cli.controls"));
+        for (flag, field) in optional.chain(pool).chain(custom) {
             if !flag.starts_with('-') || flag.trim_start_matches('-').is_empty()
-                || flag.contains(['{', '}', '\0', '=']) || flag.contains(char::is_whitespace)
+                || flag.contains(['{', '}', '=']) || flag.contains(char::is_whitespace) || flag.contains(char::is_control)
             {
                 return Err(format!("{field} requires a single flag"));
             }
@@ -110,7 +112,7 @@ impl Cli {
                 return Err(format!("cli.optionalArgs[{index}] repeats a generation setting"));
             }
         }
-        Ok(())
+        self.validate_controls()
     }
 
     pub(crate) fn arguments(&self, model: &Path, preset: &Preset) -> Result<Vec<String>, String> {
@@ -149,6 +151,7 @@ impl Cli {
             .collect::<Result<Vec<_>, String>>()?;
         // Only the reviewed definition supplies flags. A preset can select tokens,
         // never inject arguments, reorder them or enable a new flag by default.
+        self.append_controls(&r.controls, &mut args)?;
         if let Some(pool) = r.kv_pool {
             let flag = self.kv_pool_flag.as_ref().ok_or("This engine has no KV reservation setting.")?;
             let total = u64::from(r.context) * u64::from(r.concurrency);

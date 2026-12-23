@@ -62,6 +62,10 @@ pub struct RuntimeSettings {
     /// Omitted in v1 presets that predate optional server defaults.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub generation_overrides: Vec<crate::engines::GenerationToken>,
+    /// Explicit per-engine values. Validate against the active definition at launch
+    /// so a stale selection in one preset does not block loading the others.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub controls: BTreeMap<String, serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
