@@ -15,6 +15,7 @@ export interface ModelInfo {
   backend: Backend;
   acceleration: string | null;
   draftPresent?: boolean;
+  projectorPresent?: boolean;
   runtimeDefaults?: RuntimeSettings;
 }
 

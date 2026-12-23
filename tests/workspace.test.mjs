@@ -211,6 +211,23 @@ test("production workspace exposes hosting and storage controls", async () => {
     assert.match(edit("Infernix", { kvCapacity: 90000 }), /KV capacity.*type="number"[^>]*value="90000"/s);
     assert.match(edit("NInfer", { contextCapacityGib: 11 }), /Context pool.*type="number"[^>]*value="11"/s);
     assert.doesNotMatch(edit("llama.cpp", {}), /KV capacity|KV reservation/);
+    const profiled = (details, saved = {}) => {
+      const base = { backend: "llama.cpp", file: "bundle/model.gguf", id: "demo", label: "Example" };
+      const model = { ...base, ...details };
+      const models = { ...local.models, "llama.cpp": [model] };
+      const runtime = { ...defaultRuntime(local, "llama.cpp", base), ...saved };
+      return renderToStaticMarkup(createElement(EnginePanel, { data: { ...local, models }, runtime, dockerNames: null }));
+    };
+    assert.doesNotMatch(profiled({}), />Vision<|DFlash2/);
+    assert.match(profiled({ projectorPresent: true }), /On \/ use projector/);
+    assert.doesNotMatch(profiled({ projectorPresent: true }), /DFlash2/);
+    assert.match(profiled({ projectorPresent: false }, { vision: true }), /disabled=""[^>]*>On \/ use projector.*Projector unavailable/s);
+    assert.match(profiled({ draftPresent: true, acceleration: "DFlash2" }), /Engine default.*DFlash2 \(K=7\)/s);
+    assert.match(profiled({ draftPresent: false }, { spec: "dflash2" }), /Engine default.*DFlash2 draft missing/s);
+    assert.match(profiled({ acceleration: "FastMTP", draftPresent: false }), /FastMTP draft required/);
+    assert.match(profiled({ runtimeDefaults: { spec: "fastMtp" } }), /FastMTP profile changed.*Apply current model defaults/s);
+    assert.match(profiled({}, { spec: "fastMtp" }), /FastMTP profile changed/);
+    assert.match(profiled({}, { modelId: "original" }), /Saved model ID · original/);
     assert.doesNotMatch(edit("Strata", {}), /KV capacity|KV reservation/);
     assert.doesNotMatch(engine, />OFF</);
     assert.doesNotMatch(engine, /Qwen4-35B-A3B/);
