@@ -4,7 +4,7 @@ import { Glyph } from "./Glyph";
 import { useState } from "react";
 import { loadBootstrap } from "./api";
 import { DockerModels } from "./DockerModels";
-import { engineIds } from "./engines";
+import { engineIds, modelFormats } from "./engines";
 import type { BackendCapability, BootstrapData, ModelInfo, RuntimeSettings, RuntimeStatus } from "./types";
 
 // Quantization tags describe filenames only. Never use them for launch decisions.
@@ -197,8 +197,7 @@ function EngineDetail({ id, data, status, current, onSelect }: EngineProps & { i
 // Describe the host's bindings, never infer a running setting from a preset.
 export function engineCapabilities(id: string, engine: BackendCapability, model?: ModelInfo) {
   const cli = engine.cli;
-  const formats = cli ? ["." + cli.extension] : id === "Infernix" ? [".infernix", ".ninfer"]
-    : id === "NInfer" ? [".ninfer"] : id === "Strata" ? ["strata-*.json"] : [];
+  const formats = modelFormats(id, engine);
   const kv = !cli || cli.args.includes("{kv}")
     ? engine.kvTypes.map(type => type.toUpperCase()) : [];
   const methods = !cli || cli.args.includes("{spec}")

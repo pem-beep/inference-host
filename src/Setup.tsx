@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { pickSetupPath, saveSetup } from "./api";
-import { enginePathKey } from "./runtimeSettings";
-import { engineIds } from "./engines";
+import { enginePathKey, needsSetup } from "./runtimeSettings";
+import { engineIds, modelFormats } from "./engines";
 import { Glyph } from "./Glyph";
 import type { BackendCapability, BootstrapData } from "./types";
 import "./Setup.css";
@@ -30,6 +30,32 @@ function pathsFor(id: string, engine: BackendCapability): PathField[] {
   return paths;
 }
 
+function ServerGuide({ backend }: { backend: string }) {
+  const releases = "https://github.com/ggml-org/llama.cpp/releases";
+  const [copy, setCopy] = useState<"idle" | "copied" | "manual">("idle");
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(releases);
+      setCopy("copied");
+    } catch {
+      setCopy("manual");
+    }
+  }
+  return <div className="setup-guide">
+    <Glyph name="control" size={19} />
+    <div>
+      <strong>Server and model files are separate downloads</strong>
+      <p>Get the {backend} build for your hardware. Keep the server and its libraries together.</p>
+      {backend === "llama.cpp" && (copy === "manual"
+        ? <code role="status">{releases}</code>
+        : <button type="button" onClick={copyLink} title={releases} aria-live="polite">
+            <Glyph name={copy === "copied" ? "check" : "copy"} size={14} />
+            {copy === "copied" ? "Link copied" : "Copy llama.cpp releases link"}
+          </button>)}
+    </div>
+  </div>;
+}
+
 export function Setup({ data, initialBackend, onClose, onSaved }: {
   data: BootstrapData;
   initialBackend?: string;
@@ -48,10 +74,15 @@ export function Setup({ data, initialBackend, onClose, onSaved }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const engine = data.capabilities[backend];
+  const firstRun = needsSetup(data);
   const fields = pathsFor(backend, engine);
   const locked = (env: string) => data.lockedKeys?.includes(env);
   const readOnly = locked("LLM_CONTROL_SETTINGS");
-  const original = (env: string) => env === "LLM_MODEL_DIR" ? data.modelDir : data.enginePaths?.[env]?.path ?? "";
+  const original = (env: string) => {
+    if (env !== "LLM_MODEL_DIR") return data.enginePaths?.[env]?.path ?? "";
+    // A default directory that hasn't been created yet is not a user error.
+    return firstRun && data.modelDirExists === false && !locked(env) ? "" : data.modelDir;
+  };
   const changed = fields.filter(({ env }) => !locked(env) && edits[env] !== undefined && edits[env] !== original(env));
 
   useEffect(() => {
@@ -83,12 +114,15 @@ export function Setup({ data, initialBackend, onClose, onSaved }: {
     if (busy || readOnly || !changed.length) return;
     const needs = (key: string) => !(edits[key]?.trim() || data.enginePaths?.[key]?.exists);
     if (backend !== "Strata" && data.modelDirExists === false && !edits.LLM_MODEL_DIR?.trim()) {
-      setError("Choose an existing model folder.");
+      setError(locked("LLM_MODEL_DIR")
+        ? "Set LLM_MODEL_DIR to an existing folder and reopen Inference Host."
+        : "Choose the folder containing your model files.");
       return;
     }
     const key = enginePathKey(backend, engine);
     if (key && needs(key) && !(backend === "llama.cpp" && !needs("FAST_MTP_SERVER"))) {
-      setError(backend === "Strata" ? "Choose your Strata folder." : "Choose the server executable.");
+      setError(locked(key) ? `Update ${key} in your environment and reopen Inference Host.`
+        : backend === "Strata" ? "Choose your Strata folder." : "Choose the server executable.");
       return;
     }
     const changes: Record<string, string> = {};
@@ -116,14 +150,17 @@ export function Setup({ data, initialBackend, onClose, onSaved }: {
     const { env, label, hint } = field;
     const value = edits[env] ?? original(env);
     const exists = env === "LLM_MODEL_DIR" ? data.modelDirExists : data.enginePaths?.[env]?.exists;
-    const missing = value === original(env) && exists === false;
+    const missing = value && value === original(env) && exists === false;
     const id = `setup-${env}`;
     return <div key={env} className="field">
       <span>
         <label htmlFor={id}>{label}</label>
-        {locked(env) ? <small>Set by <code>{env}</code></small>
+        {locked(env) ? <small className={missing ? "setup-missing" : ""}>{missing && "Path not found · "}Set by <code>{env}</code></small>
           : missing ? <small className="setup-missing">Path not found</small>
-          : env === "LLM_MODEL_DIR" && <small>Shared across engines</small>}
+          : env === "LLM_MODEL_DIR" ? <small>{firstRun
+            ? `${modelFormats(backend, engine).join(" or ")} · Top level only`
+            : "Shared across engines"}</small>
+          : firstRun && env === "LLAMA_SERVER" && <small>llama-server.exe or llama-server</small>}
       </span>
       <div className="setup-path">
         <input id={id} value={value} placeholder={hint} spellCheck={false} autoComplete="off"
@@ -149,6 +186,7 @@ export function Setup({ data, initialBackend, onClose, onSaved }: {
             {ids.map(id => <option key={id}>{id}</option>)}
           </select>
         </label>
+        {firstRun && fields.some(field => !field.folder) && <ServerGuide key={backend} backend={backend} />}
         {fields.map(field => field.env === "FAST_MTP_SERVER"
           ? <details key={field.env} open={!!original(field.env)}>
               <summary>FastMTP <small>Optional</small></summary>
@@ -162,8 +200,8 @@ export function Setup({ data, initialBackend, onClose, onSaved }: {
         {error && <p className="setup-warning" role="alert">{error}</p>}
       </fieldset>
       <div className="runtime-actions preset-dialog-actions">
-        {!readOnly && <small>Saving rescans your models.</small>}
-        <button type="button" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button>
+        {!readOnly && <small>{firstRun ? "Save paths, then select a model in Runtime." : "Saving rescans your models."}</small>}
+        <button type="button" disabled={busy} onClick={() => dialog.current?.close()}>{firstRun ? "Set up later" : "Cancel"}</button>
         <button type="submit" className="primary" disabled={busy || readOnly || !changed.length}>Save paths</button>
       </div>
     </form>
