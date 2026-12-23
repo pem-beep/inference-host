@@ -50,9 +50,9 @@ const previewData: BootstrapData = {
     ],
     "llama.cpp": [
       {
-        file: "Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-Q4_K_P.gguf",
-        id: "Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-Q4_K_P",
-        label: "Qwen3.8-27B Aggressive Q4_K_P [FastMTP]",
+        file: "Example-Q4.gguf",
+        id: "Example-Q4",
+        label: "Example Q4 [FastMTP]",
         backend: "llama.cpp",
         acceleration: "FastMTP",
       },

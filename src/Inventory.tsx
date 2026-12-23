@@ -218,7 +218,7 @@ export function engineCapabilities(id: string, engine: BackendCapability, model?
     : null;
   const variable = enginePathKey(id, engine, model) ?? "";
   const image = cli?.docker?.image;
-  const speculation = fast ? "FastMTP" : id === "llama.cpp" && model?.acceleration === "DFlash2"
+  const speculation = fast ? "FastMTP" : id === "llama.cpp" && (model?.acceleration === "DFlash2" || model?.draftPresent === false)
     ? "DFlash2" : methods.length ? methods.join(" · ") : id === "Basalt" ? "Engine default"
     : id === "llama.cpp" && model ? "No draft binding for this file" : "No control exposed";
   return { formats, kv, methods, evidence, variable, image, speculation, reference: engineReference(id, fast) };
@@ -250,6 +250,8 @@ function Capabilities({ id, engine, model, paths, ninfer }: {
           <dt>{control.label}</dt><dd><code>{control.flag}</code></dd>
         </div>)}
         <div><dt>Speculative decoding</dt><dd>{speculation}</dd></div>
+        {model?.projectorPresent !== undefined && <div><dt>Vision projector</dt>
+          <dd>{model.projectorPresent ? "File found" : "File missing"}</dd></div>}
         {model && <div><dt>Selected file</dt><dd>{evidence ?? (id === "Basalt"
           ? "No recognized drafter section found" : id === "Strata" ? "Configuration only · files checked at launch"
           : "File match only · drafting unverified")}</dd></div>}

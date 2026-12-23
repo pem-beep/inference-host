@@ -42,17 +42,17 @@ export function EnginePanel({
     choices.includes(value) ? choices : [...choices, value].sort((a, b) => a - b);
 
   const selected = models.find((item) => item.file === runtime.model);
-  const glimmer = runtime.backend === "llama.cpp" && selected?.runtimeDefaults?.backend === "llama.cpp";
-  const managed = !glimmer && !uses("{spec}");
-  const specOptions = glimmer && selected?.acceleration === "DFlash2"
-    ? ["none", "dflash2"]
-    : capability.specOptions;
+  const llama = runtime.backend === "llama.cpp";
+  const fastChanged = llama && selected && (selected.runtimeDefaults?.spec === "fastMtp") !== (runtime.spec === "fastMtp");
+  const dflash = llama && !fastChanged && (selected?.acceleration === "DFlash2" || runtime.spec === "dflash2");
+  const managed = !dflash && !uses("{spec}");
+  const specOptions = dflash ? ["none", "dflash2"] : capability.specOptions;
 
   const selectModel = (file: string) => {
     const model = models.find((item) => item.file === file);
     if (model)
       onRuntimeChange({
-        ...(model.runtimeDefaults ?? (glimmer ? { ...runtime, spec: "none", vision: false } : runtime)),
+        ...(model.runtimeDefaults ?? (llama ? { ...runtime, spec: "none", vision: false } : runtime)),
         generationOverrides: runtime.generationOverrides,
         controls: runtime.controls,
         kvPool: runtime.kvPool,
@@ -114,6 +114,12 @@ export function EnginePanel({
             </option>
           ))}
         </select>
+        {llama && selected && (fastChanged || selected.id !== runtime.modelId) && <small>
+          {fastChanged ? "FastMTP profile changed." : `Saved model ID · ${runtime.modelId}`}{" "}
+          <button type="button" className="generation-reset" onClick={() => selectModel(selected.file)}>
+            Apply current model defaults
+          </button>
+        </small>}
       </Field>
       {!models.length && (
         <p className="model-empty" role="status">
@@ -168,7 +174,8 @@ export function EnginePanel({
           </select>
         </Field>
       </div>
-      {(runtime.backend === "NInfer" || runtime.backend === "Infernix" || glimmer) && (
+      {(runtime.backend === "NInfer" || runtime.backend === "Infernix" ||
+        (llama && (selected?.projectorPresent !== undefined || runtime.vision))) && (
         <Field label="Vision" badge="Restart">
           <select
             value={runtime.vision ? "on" : "off"}
@@ -180,11 +187,14 @@ export function EnginePanel({
             }
           >
             <option value="off">Off / text only</option>
-            <option value="on">On / images and video</option>
+            <option value="on" disabled={llama && !selected?.projectorPresent}>
+              {llama ? "On / use projector" : "On / images and video"}
+            </option>
           </select>
           <small>
-            {glimmer
-              ? "Uses the matching mmproj GGUF and additional GPU memory."
+            {llama
+              ? selected?.projectorPresent ? "Uses the matching mmproj GGUF and additional GPU memory."
+                : "Projector unavailable. Check the profile and rescan files, or use text only."
               : "Requires Vision weights in the artifact and additional GPU memory."}
           </small>
         </Field>
@@ -275,11 +285,14 @@ export function EnginePanel({
             }
           >
             {specOptions.map((value) => (
-              <option value={value} key={value}>
+              <option value={value} key={value} disabled={dflash && value === "dflash2" && !selected?.draftPresent}>
                 {speculationSetting({ ...runtime, spec: value }, capability, selected)}
               </option>
             ))}
           </select>}
+          {llama && !fastChanged && selected?.draftPresent === false &&
+            <small>{selected.acceleration === "FastMTP" ? "FastMTP draft required." : "DFlash2 draft missing."} Check the profile and rescan files.</small>}
+          {dflash && selected?.draftPresent === undefined && <small>DFlash2 requires a matching model profile.</small>}
           {managed && runtime.backend === "Basalt" && selected?.acceleration &&
             <small>Basalt selects the drafter at startup. Monitor shows draft acceptance.</small>}
         </Field>

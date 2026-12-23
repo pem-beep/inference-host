@@ -34,13 +34,15 @@ export function speculationSetting(
   runtime: RuntimeSettings, capability?: BackendCapability, model?: ModelInfo,
 ) {
   if (!capability) return "Unknown";
-  if (runtime.backend === "llama.cpp" && model?.acceleration === "FastMTP") return "FastMTP";
   const spec = runtime.spec || capability.defaultSpec;
-  const glimmer = runtime.backend === "llama.cpp" && model?.runtimeDefaults?.backend === "llama.cpp";
-  if ((capability.cli && !capability.cli.args.includes("{spec}") && !glimmer) ||
-      ((glimmer || runtime.backend === "NInfer") && spec === "none")) return "Engine default";
+  if (runtime.backend === "llama.cpp") {
+    if (spec === "fastMtp" || model?.acceleration === "FastMTP") return "FastMTP";
+    return spec === "none" ? "Engine default" : specLabel(spec);
+  }
+  if ((capability.cli && !capability.cli.args.includes("{spec}")) ||
+      (runtime.backend === "NInfer" && spec === "none")) return "Engine default";
   if (runtime.backend === "Infernix" && spec !== "none") return spec.toUpperCase() + " (auto draft)";
-  if (capability.cli && !glimmer) return spec;
+  if (capability.cli) return spec;
   return specLabel(spec);
 }
 
