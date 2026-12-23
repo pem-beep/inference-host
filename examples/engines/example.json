@@ -21,7 +21,10 @@
         "--ctx-size", "{totalContext}",
         "--parallel", "{concurrency}", "--metrics"
       ],
-      "optionalArgs": [["--temp", "{temperature}"]]
+      "optionalArgs": [["--temp", "{temperature}"]],
+      "controls": [
+        { "id": "threads", "label": "CPU threads", "type": "integer", "min": 1, "flag": "--threads" }
+      ]
     }
   }
 }
