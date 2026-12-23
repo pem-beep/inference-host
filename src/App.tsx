@@ -101,7 +101,7 @@ export default function App() {
           {tab === "engines" ? <div className="engine-tools">
             {canConfigure && <button type="button" className="manage-engines" onClick={() => setSetup(true)}>Local setup</button>}
             <ManageEngines all={all} visible={data} active={active} disabled={storageBusy} onChange={changeEngines}
-              canConfigure={canConfigure} installed={installedEngines ?? all.installedEngines} onInstalled={setInstalledEngines} />
+              canConfigure={canConfigure} installed={installedEngines ?? all.pendingEngines ?? all.installedEngines} onInstalled={setInstalledEngines} />
           </div> : <div className="runtime-strip">
             <i className={`status-dot ${status.phase}`} />
             <span>{status.phase}</span>

@@ -31,6 +31,8 @@ struct AppState {
     paths: tokio::sync::RwLock<AppPaths>,
     presets: PresetStore,
     runtime: RuntimeSupervisor,
+    // The registry stays fixed until quit, even as the window comes and goes.
+    pending_engines: std::sync::Mutex<Option<Vec<String>>>,
 }
 
 #[tauri::command]
@@ -76,6 +78,7 @@ async fn bootstrap(app: AppHandle, state: State<'_, AppState>) -> Result<Bootstr
         installed_engines: engines::installed_ids(),
         engine_paths: engines::configured_paths(&paths),
         no_logs: state.runtime.no_logs().await,
+        pending_engines: state.pending_engines.lock().unwrap().clone(),
         pi_configured: !paths.pi_models.as_os_str().is_empty(),
         models,
         capabilities: engines::registry(),
@@ -96,7 +99,10 @@ async fn change_engine(
     if !matches!(state.runtime.status().await.phase.as_str(), "stopped" | "failed") {
         return Err("Stop the runtime before changing installed engines.".into());
     }
-    engines::installed::update(change)
+    let mut pending = state.pending_engines.lock().unwrap();
+    let ids = engines::installed::update(change)?;
+    *pending = Some(ids.clone());
+    Ok(ids)
 }
 
 #[tauri::command]
@@ -277,6 +283,7 @@ pub fn run() {
             paths: tokio::sync::RwLock::new(paths),
             presets,
             runtime,
+            pending_engines: Default::default(),
         })
         .invoke_handler(tauri::generate_handler![
             bootstrap,

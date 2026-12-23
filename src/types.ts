@@ -107,6 +107,7 @@ export interface RuntimeStatus {
 export interface BootstrapData {
   /** Definitions managed by the desktop app when it last started. */
   installedEngines?: string[];
+  pendingEngines?: string[];
   lockedKeys?: string[];
   modelDirExists?: boolean;
   engineWarnings: string[];

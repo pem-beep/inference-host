@@ -134,6 +134,8 @@ pub struct BootstrapData {
     pub ninfer_docker: Option<crate::settings::NinferDocker>,
     pub engine_warnings: Vec<String>,
     pub installed_engines: &'static [String],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pending_engines: Option<Vec<String>>,
     pub engine_paths: BTreeMap<String, EnginePath>,
     pub no_logs: bool,
     pub pi_configured: bool,
