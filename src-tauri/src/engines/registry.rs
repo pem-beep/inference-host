@@ -23,16 +23,24 @@ struct LocalFile {
 
 pub(super) struct Registry {
     pub(super) engines: BTreeMap<String, Engine>,
+    installed: Vec<String>,
     warnings: Vec<String>,
 }
 
-static ACTIVE: LazyLock<Registry> = LazyLock::new(|| {
+pub(super) static ACTIVE: LazyLock<Registry> = LazyLock::new(|| {
     let mut registry = Registry::builtins();
     if let Some(dir) = std::env::var_os("LLM_ENGINE_DIR") {
         registry.load_dir(Path::new(&dir));
     }
+    if let Ok(path) = super::installed::path() {
+        registry.load_installed(&path);
+    }
     registry
 });
+
+pub(crate) fn installed_ids() -> &'static [String] {
+    &ACTIVE.installed
+}
 
 pub fn registry() -> &'static BTreeMap<String, Engine> {
     &ACTIVE.engines
@@ -54,7 +62,29 @@ impl Registry {
         }
         Self {
             engines: data.engines,
+            installed: Vec::new(),
             warnings: Vec::new(),
+        }
+    }
+
+    // Preserve the precedence of built-ins and existing manual definitions.
+    pub(super) fn load_installed(&mut self, path: &Path) {
+        let entries = match super::installed::read(path) {
+            Ok(entries) => entries,
+            Err(error) => {
+                self.warnings.push(error);
+                return;
+            }
+        };
+        for (id, source) in entries {
+            match self.parse(&source.to_string()) {
+                Ok((key, engine)) if key == id => {
+                    self.engines.insert(key, engine);
+                    self.installed.push(id);
+                }
+                Ok(_) => self.warnings.push(format!("Imported engine ID mismatch for {id}")),
+                Err(e) => self.warnings.push(format!("Imported engine {id}: {e}")),
+            }
         }
     }
 

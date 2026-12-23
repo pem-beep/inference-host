@@ -144,9 +144,10 @@ pub use arguments::GenerationToken;
 #[cfg(test)]
 mod contract;
 pub(crate) mod docker;
+pub(crate) mod installed;
 pub(crate) mod preview;
 mod registry;
-pub use registry::{registry, warnings};
+pub(crate) use registry::{installed_ids, registry, warnings};
 
 /// Only expose engine paths. Never serialize client settings or arbitrary env values.
 pub fn configured_paths(paths: &crate::settings::AppPaths) -> std::collections::BTreeMap<String, crate::domain::EnginePath> {

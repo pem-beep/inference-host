@@ -10,7 +10,7 @@ const MAX_BYTES: usize = 256 * 1024;
 #[derive(Serialize)]
 pub(crate) struct Preview {
     pub id: String,
-    engine: Engine,
+    pub(super) engine: Engine,
     plan: LaunchPlan,
     pub warnings: Vec<String>,
 }

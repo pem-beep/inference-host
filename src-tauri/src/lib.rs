@@ -66,6 +66,7 @@ async fn bootstrap(app: AppHandle, state: State<'_, AppState>) -> Result<Bootstr
         locked_keys: setup::locked_keys(),
         ninfer_docker: paths.ninfer.validate().ok().map(|_| paths.ninfer.clone()),
         engine_warnings: warnings,
+        installed_engines: engines::installed_ids(),
         engine_paths: engines::configured_paths(&paths),
         no_logs: state.runtime.no_logs().await,
         pi_configured: !paths.pi_models.as_os_str().is_empty(),
@@ -75,6 +76,30 @@ async fn bootstrap(app: AppHandle, state: State<'_, AppState>) -> Result<Bootstr
         status,
         model_dir: paths.model_dir.display().to_string(),
     })
+}
+
+#[tauri::command]
+fn preview_engine_import(source: String) -> Result<engines::preview::Preview, String> {
+    engines::installed::inspect(&source)
+}
+
+async fn change_engine(
+    state: State<'_, AppState>, change: engines::installed::Change<'_>,
+) -> Result<Vec<String>, String> {
+    if !matches!(state.runtime.status().await.phase.as_str(), "stopped" | "failed") {
+        return Err("Stop the runtime before changing installed engines.".into());
+    }
+    engines::installed::update(change)
+}
+
+#[tauri::command]
+async fn install_engine(state: State<'_, AppState>, source: String) -> Result<Vec<String>, String> {
+    change_engine(state, engines::installed::Change::Add(&source)).await
+}
+
+#[tauri::command]
+async fn remove_engine(state: State<'_, AppState>, id: String) -> Result<Vec<String>, String> {
+    change_engine(state, engines::installed::Change::Remove(&id)).await
 }
 
 #[tauri::command]
@@ -244,6 +269,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             bootstrap,
+            preview_engine_import,
+            install_engine,
+            remove_engine,
             pick_setup_path,
             save_setup,
             docker_model_list,
