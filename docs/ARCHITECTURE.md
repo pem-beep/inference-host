@@ -45,6 +45,18 @@ Generation settings such as temperature, response length, and reasoning effort a
 
 ## Runtime state machine
 
+[RuntimeSupervisor](../src-tauri/src/runtime.rs) owns the server lifecycle. Native launches, container launches and reconnected servers share the same state. Background tasks carry a generation number so a late exit from an earlier process cannot clear the current owner. [useRuntime](../src/useRuntime.ts) connects the UI actions to this supervisor.
+
+| Change | Start here |
+| --- | --- |
+| Spawn a process or container | [process.rs](../src-tauri/src/runtime/process.rs) |
+| Verify ownership, stop a server or change the saved record | [ownership.rs](../src-tauri/src/runtime/ownership.rs) |
+| Reconnect after a restart or detect an external server | [reconnect.rs](../src-tauri/src/runtime/reconnect.rs) |
+| Capture or suppress server output | [logs.rs](../src-tauri/src/runtime/logs.rs) |
+| Subscribe to status and log events during startup | [useRuntimeEvents.ts](../src/useRuntimeEvents.ts) |
+| Edit a preset or restore a draft | [usePresetEditor.ts](../src/usePresetEditor.ts) |
+| Check launch settings as the user edits | [useLaunchCheck.ts](../src/useLaunchCheck.ts) |
+
 ```text
 owned runtime:   stopped -> starting -> ready -> stopping -> stopped
 failure states:  starting, ready, or stopping -> failed
