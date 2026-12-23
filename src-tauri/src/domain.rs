@@ -127,6 +127,7 @@ pub struct BootstrapData {
     pub locked_keys: Vec<String>,
     pub ninfer_docker: Option<crate::settings::NinferDocker>,
     pub engine_warnings: Vec<String>,
+    pub installed_engines: &'static [String],
     pub engine_paths: BTreeMap<String, EnginePath>,
     pub no_logs: bool,
     pub pi_configured: bool,
