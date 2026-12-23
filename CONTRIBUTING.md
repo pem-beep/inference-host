@@ -30,6 +30,12 @@ For pull requests, summarize user-visible behavior and verification. Include scr
 
 ## Release notes
 
-Use the same format for PR titles. Squash merge using the reviewed title and preserve migration footers in the commit body. CI checks the PR title or the tip of a push. Run `npm.cmd run check:commit` locally for HEAD or pass a quoted subject after `--`.
+Use the same format for PR titles. Keep each commit focused and independently reviewable, with regression tests alongside the change. Prefer rebase merges to preserve those commits on main. Fold fixups into the relevant commit before review and preserve migration footers. CI checks the PR title or the tip of a push. Run `npm.cmd run check:commit` locally for HEAD or pass a quoted subject after `--`.
 
 Run `npm.cmd run release:notes` with full Git history and tags. This prints a Markdown draft from non-merge commits since the highest reachable stable `vMAJOR.MINOR.PATCH` tag, including all history before the first tag. Use `!` before the colon or a separate `BREAKING CHANGE: ...` footer to flag migrations. Review the draft against the full commits, especially multiline migration instructions. Pick the version manually and align the package, Tauri and Cargo versions and lockfiles in a `chore(release)` commit. Tag and publish only with explicit approval.
+
+## Portable builds
+
+After a desktop build, run `npm run package:release` with the same Cargo target directory. The archive in `release/` contains only the executable and license notices. Pull requests produce short-lived Windows and Linux artifacts for testing. Extract them to empty directories and check first launch, saving paths, reopening and model discovery.
+
+Pushing an approved version tag from main triggers both clean builds. The workflow checks the tag against the package, lockfiles and Tauri versions, then publishes both archives and `SHA256SUMS` together. Only the final job has release write permissions.

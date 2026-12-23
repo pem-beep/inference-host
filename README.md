@@ -10,7 +10,9 @@
 
 **Switch inference engines without changing your client’s endpoint.** Run GGUF models with llama.cpp, switch to Basalt for Qwen4, and save a preset for each model and engine.
 
-Inference Host manages one local server at a time on Windows or [Linux (experimental)](docs/README.md#linux-desktop). There’s no fixed limit on library size. Your client connects directly to the active engine at `http://127.0.0.1:8080/v1`.
+Inference Host manages one local server at a time on Windows or [Linux (experimental)](docs/README.md#linux-desktop). Your client connects directly to the active engine at `http://127.0.0.1:8080/v1`.
+
+[Download for Windows](https://github.com/pem-beep/inference-host/releases/latest/download/inference-host-windows-x86_64.zip) · [Download for Linux](https://github.com/pem-beep/inference-host/releases/latest/download/inference-host-linux-x86_64.tar.gz) · [Releases and checksums](https://github.com/pem-beep/inference-host/releases/latest)
 
 [![Runtime showing Basalt, Qwen4-35B-A3B and four saved presets](docs/images/runtime.png)](docs/README.md#runtime)
 
@@ -18,36 +20,22 @@ Inference Host manages one local server at a time on Windows or [Linux (experime
 
 ## Quickstart
 
-This example uses [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) and a GGUF model. Download the server build for your operating system. Docker is optional.
+### 1. Open Inference Host
 
-### 1. Build and run
+Download the x86-64 archive for your desktop and extract it into a writable folder. No Rust or Node.js installation is required.
 
-Install Git, Node.js 24 with npm, and Rust. Clone the repository, then follow the steps for your desktop.
+| Desktop | Start the app |
+| --- | --- |
+| Windows | Run `inference-host.exe`. Requires [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/). |
+| Linux (experimental) | Install the [desktop libraries](docs/README.md#linux-desktop) and run `./inference-host` from the extracted folder. Built on Ubuntu 24.04. |
 
-```sh
-git clone https://github.com/pem-beep/inference-host.git
-cd inference-host
-```
+Development focuses on NVIDIA systems, including the RTX 5090. Your engine and model determine the GPU and memory requirements. NVIDIA monitoring is optional.
 
-**Windows** · Use the Rust MSVC toolchain, Visual Studio C++ Build Tools and WebView2. Run in PowerShell.
+See the guide to [verify a download](docs/README.md#verify-a-download) or [build from source](docs/README.md#build-from-source).
 
-```powershell
-npm.cmd ci
-.\build.bat
-.\run.bat
-```
+### 2. Choose a server and model
 
-**Linux (experimental)** · Install the [Linux desktop libraries](docs/README.md#linux-desktop), then run in a terminal.
-
-```sh
-npm ci
-npm run tauri build -- --no-bundle
-./src-tauri/target/release/inference-host
-```
-
-### 2. Choose your files
-
-In **Local setup**, choose **llama.cpp**.
+Engines and models are separate downloads. For a first run, extract a [llama.cpp server build](https://github.com/ggml-org/llama.cpp/releases) for your hardware and get a compatible GGUF model. Keep the server’s libraries beside it. Choose **llama.cpp** in **Local setup**.
 
 1. For **Model folder**, choose the folder containing your GGUF file. The host scans only the top level.
 2. For **Server executable**, choose `llama-server.exe` on Windows or `llama-server` on Linux.
