@@ -47,6 +47,8 @@
 .engine-caption { display: flex; justify-content: space-between; color: var(--muted); gap: 10px; font-size: 12px; margin: 9px 2px 18px; }
 .panel-body > p { font-size: 13px; color: var(--muted); margin-bottom: 14px; }
 .panel-body > .field-grid:last-child .field { margin-bottom: 0; }
+.kv-reservation { display: grid; align-content: start; gap: 14px; min-width: 0; }
+.kv-reservation [role="alert"] { color: var(--accent); }
 
 .preset-folders { display: flex; flex-wrap: wrap; gap: 4px 12px; border-bottom: 1px solid var(--line); }
 .preset-folder { color: var(--muted); background: transparent; border: none; padding: 7px 0 11px; gap: 6px; font-size: 13px; font-weight: 550; }

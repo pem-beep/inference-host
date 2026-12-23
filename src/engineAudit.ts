@@ -2,31 +2,31 @@
 // See docs/COMPATIBILITY.md for sources and how to refresh these notes.
 const references = new Map([
   ["Basalt", {
-    source: "Basalt 0.10.0 · CLI help",
-    note: "Packs can offer MTP, DFlash2 or a combined mode. Basalt chooses based on the pack and GPU layout. Available KV formats vary by model.",
+    source: "Basalt 0.11.0 · CLI help",
+    note: "Basalt chooses the drafter from the pack and GPU layout. KV formats vary by model. On packs with a KV pool, a reservation holds memory at launch. The pool can grow above it. Maximum response applies only to client settings.",
   }],
   ["Infernix", {
     source: "Infernix 2026.12.21 · CLI help",
-    note: "Lists MTP, DFlash, DFlash2, DSpark and DSpine. VQ2 is absent from the KV options in this build.",
+    note: "Top K accepts 0–20 for most models and 0–64 for Muse. The host omits repeat penalty and reasoning effort. VQ2 is absent from this build’s help.",
   }],
   ["NInfer", {
-    source: "NInfer 1882c6ad · source schema",
-    note: "Lists MTP, DFlash and DFlash2. This revision also accepts FP8, NVFP4 and K8V4. The local Docker image may differ.",
+    source: "NInfer schema 1882c6ad · Docker CLI help",
+    note: "The reviewed image listed the same flags as the schema. Top K accepts 0–20, with 0 selecting 20. The host omits repeat penalty and reasoning effort.",
   }],
   ["Strata", {
     source: "Strata c62d5e3a · source and native help",
-    note: "The native engine lists FP16, INT8, Q4_0 and K8V4. The MTP verification window can vary with suffix drafting.",
+    note: "Strata reads sampling defaults from the generated configuration. Top K accepts 1–64. Top P and repeat must be positive. Presence and frequency penalties must be nonnegative.",
   }],
   ["llama.cpp", {
     source: "llama.cpp 18e1bd7e5 · CLI help",
-    note: "Includes draft-mtp, draft-dflash and draft-dflash2. This host binds DFlash2 only for a recognized target and draft pair.",
+    note: "DFlash2 requires a matching target and draft pair.",
   }],
 ]);
 
 export function engineReference(id: string, fast: boolean) {
   if (id === "llama.cpp" && fast) return {
     source: "llama.cpp f280b2698 · FastMTP CLI help",
-    note: "Lists draft-mtp and draft-dflash. This build does not list draft-dflash2.",
+    note: "Lists draft-mtp and draft-dflash. This build omits draft-dflash2.",
   };
   return references.get(id);
 }

@@ -1,6 +1,6 @@
 import { Glyph } from "../Glyph";
 import { useEffect, useRef, useState } from "react";
-import { formatTokens, speculationSetting } from "../runtimeSettings";
+import { formatTokens, kvSetting, speculationSetting } from "../runtimeSettings";
 import type { BootstrapData, Backend, GenerationSettings, Preset, RuntimeSettings } from "../types";
 import { Panel } from "../ui";
 
@@ -19,11 +19,11 @@ function PresetDetails({ data, preset, onClose, onApply }: { data: BootstrapData
   }, []);
   const r = preset.runtime;
   const g = preset.generation;
+  const kv = kvSetting(r, data.capabilities[r.backend]);
   const rows: [string, string][] = [
     ["Backend", r.backend], ["Model file", r.model], ["Model ID", r.modelId],
     ["Context", `${r.context.toLocaleString()} tokens`], ["Concurrency", String(r.concurrency)],
-    ["KV type", r.kvType], ["KV capacity", r.kvCapacity ? `${r.kvCapacity.toLocaleString()} tokens` : "Auto"],
-    ["Context pool", r.contextCapacityGib ? `${r.contextCapacityGib} GiB` : "Auto / not set"],
+    ["KV type", r.kvType], ...(kv ? [[kv.label, kv.value] as [string, string]] : []),
     ["Speculation setting", speculationSetting(r, data.capabilities[r.backend],
       data.models[r.backend]?.find(model => model.file === r.model))], ["Vision", r.vision ? "On" : "Off"],
     ["Token embeddings", r.backend === "Infernix" && r.embeddingHost ? "Host RAM" : "GPU / default"],
@@ -73,7 +73,7 @@ export function PresetsPanel({ data, backends, presets, presetName, onPresetName
             <button type="button" className="preset-delete" disabled={busy} onClick={() => { if (window.confirm(`Delete ${preset.runtime.backend} configuration “${preset.name}”?`)) onRemove(preset.runtime.backend, preset.name); }} aria-label={`Delete ${preset.name}`}><Glyph name="trash" size={15} /></button>
           </article>)}
         </section>
-        <form className="preset-save" onSubmit={(event) => {
+        <form id="preset-save" className="preset-save" onSubmit={(event) => {
           event.preventDefault();
           if (busy || !name) return;
           setFolder(runtime.backend);

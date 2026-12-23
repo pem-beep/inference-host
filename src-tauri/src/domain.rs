@@ -23,6 +23,15 @@ pub struct ModelInfo {
     pub runtime_defaults: Option<RuntimeSettings>,
 }
 
+/// Minimum KV allocation at startup. A reservation can be smaller than one context.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+pub enum KvPool {
+    #[serde(rename = "full")]
+    Full,
+    #[serde(untagged)]
+    Tokens(u32),
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RuntimeSettings {
@@ -35,6 +44,9 @@ pub struct RuntimeSettings {
     /// Shared Main Text KV capacity in tokens; `0` means `auto`.
     #[serde(default)]
     pub kv_capacity: u32,
+    /// Absent keeps the engine's dynamic pool and omits the launch flag.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kv_pool: Option<KvPool>,
     /// NInfer shared context budget in GiB; absent uses the tested 6 GiB, zero selects auto.
     #[serde(default)]
     pub context_capacity_gib: Option<u32>,

@@ -3,7 +3,7 @@ import { Performance } from "../Performance";
 import { contours, Glyph } from "../Glyph";
 import { useState } from "react";
 import { visibleLogLines } from "../logstats";
-import { formatTokens, speculationSetting } from "../runtimeSettings";
+import { formatTokens, kvSetting, speculationSetting } from "../runtimeSettings";
 import type { BootstrapData, RuntimeSettings, RuntimeStatus } from "../types";
 import type { useRuntime } from "../useRuntime";
 
@@ -15,20 +15,6 @@ const phaseLabel: Record<RuntimeStatus["phase"], string> = {
   stopping: "Stopping",
   failed: "Failed",
 };
-
-function cacheSummary(settings: RuntimeSettings) {
-  const capacity =
-    settings.backend === "NInfer"
-      ? settings.contextCapacityGib ?? 6
-      : settings.kvCapacity ?? 0;
-  const size = capacity
-    ? settings.backend === "NInfer"
-      ? `${capacity} GiB`
-      : formatTokens(capacity)
-    : "Auto";
-
-  return `${settings.kvType.toUpperCase()} · ${size}`;
-}
 
 export function ControlPanel({
   onSetup,
@@ -92,7 +78,7 @@ export function ControlPanel({
         <dl className="runtime-metrics">
           <div><dt>Engine</dt><dd>{settings.backend}</dd></div>
           <div><dt>Context</dt><dd>{settings.context.toLocaleString()} tokens</dd></div>
-          <div><dt>KV cache</dt><dd>{cacheSummary(settings)}</dd></div>
+          <div><dt>KV cache</dt><dd>{[settings.kvType.toUpperCase(), kvSetting(settings, capabilities[settings.backend])?.value].filter(Boolean).join(" · ")}</dd></div>
           <div><dt>Speculation setting</dt><dd>{speculationSetting(settings, capabilities[settings.backend], model)}</dd></div>
           {settings.backend === "Basalt" && model?.acceleration &&
             <div><dt>Drafters in pack</dt><dd>{model.acceleration}</dd></div>}

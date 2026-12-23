@@ -132,6 +132,7 @@ pub fn discover(model_dir: &Path) -> Result<BTreeMap<String, Vec<ModelInfo>>, St
                 concurrency: 1,
                 kv_type: "f16".into(),
                 kv_capacity: 0,
+                kv_pool: None,
                 context_capacity_gib: None,
                 spec: if has_draft { "dflash2" } else { "none" }.into(),
                 vision: model_dir.join(GLIMMER_VISION).is_file(),

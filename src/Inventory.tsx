@@ -245,6 +245,7 @@ function Capabilities({ id, engine, model, paths, ninfer }: {
           <dd>{formats.map(format => <code key={format}>{format}</code>)}</dd></div>
         <div><dt>KV cache formats</dt>
           <dd>{kv.length ? kv.map(type => <code key={type}>{type}</code>) : "Not exposed by this definition"}</dd></div>
+        {cli?.kvPoolFlag && <div><dt>KV reservation</dt><dd>Dynamic, token count or full pool</dd></div>}
         <div><dt>Speculative decoding</dt><dd>{speculation}</dd></div>
         {model && <div><dt>Selected file</dt><dd>{evidence ?? (id === "Basalt"
           ? "No recognized drafter section found" : id === "Strata" ? "Configuration only · files checked at launch"
@@ -255,7 +256,7 @@ function Capabilities({ id, engine, model, paths, ninfer }: {
     {reference && <details key={reference.source}>
       <summary>Reference build · {reference.source}</summary>
       <p>{reference.note}</p>
-      <p>Reviewed 22 Dec 2026. Your installed version and selected model may differ.</p>
+      <p>Reviewed 23 Dec 2026. Your installed version and selected model may differ.</p>
     </details>}
     {missing && <p role="status">
       {location ? "Configured path missing" : "Path not configured"} · <code>{variable}</code>
@@ -277,6 +278,7 @@ function Capabilities({ id, engine, model, paths, ninfer }: {
         <p>Use <strong>Local setup</strong> while the server is stopped, or set <code>{variable.toLowerCase()}</code> in <code>settings.local.toml</code> and restart. Environment variables take precedence.</p>
       </>}
       {cli && <><p>Argument template</p><code className="launch-value">{cli.args.join(" ")}</code></>}
+      {cli?.kvPoolFlag && <p>Optional KV reservation <code>{cli.kvPoolFlag}</code> accepts a token count or <code>full</code>.</p>}
     </details>
   </>;
 }

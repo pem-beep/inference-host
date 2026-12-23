@@ -56,6 +56,23 @@ export const generationDefaults: GenerationSettings = {
 export const formatTokens = (value: number) =>
   value >= 1024 ? `${Math.round(value / 1024)}K` : String(value);
 
+export function kvSetting(runtime: RuntimeSettings, cap?: BackendCapability) {
+  const tokens = (n: number) => n % 1024 === 0 ? formatTokens(n) : n.toLocaleString();
+  if (cap?.cli?.kvPoolFlag) {
+    const pool = runtime.kvPool;
+    const value = pool === "full" ? "Full reservation" : pool == null ? "Dynamic" : `${tokens(pool)} reserved`;
+    return { label: "KV reservation", value };
+  }
+  if (runtime.backend === "NInfer") {
+    const gib = runtime.contextCapacityGib ?? 6;
+    return { label: "Context pool", value: gib ? `${gib} GiB` : "Auto" };
+  }
+  if (runtime.backend === "Infernix") {
+    return { label: "KV capacity", value: runtime.kvCapacity ? `${tokens(runtime.kvCapacity)} tokens` : "Auto" };
+  }
+  return undefined;
+}
+
 export function enginePathKey(id: string, capability: BackendCapability, model?: ModelInfo) {
   if (id === "Strata") return "STRATA_DIR";
   if (id === "Infernix") return "INFERNIX_SERVER";

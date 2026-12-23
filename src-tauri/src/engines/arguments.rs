@@ -1,6 +1,7 @@
 //! Template language for both native and Docker engines. Each JSON string
 //! becomes exactly one argument. Never split or reinterpret substituted values.
 use super::{Cli, Preset};
+use crate::domain::KvPool;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -92,7 +93,7 @@ impl Cli {
             _ => None,
         }).collect::<std::collections::BTreeSet<_>>();
         let optional = self.optional_args.iter().map(|(flag, _)| (flag, "cli.optionalArgs"));
-        for (flag, field) in optional {
+        for (flag, field) in optional.chain(self.kv_pool_flag.iter().map(|flag| (flag, "cli.kvPoolFlag"))) {
             if !flag.starts_with('-') || flag.trim_start_matches('-').is_empty()
                 || flag.contains(['{', '}', '\0', '=']) || flag.contains(char::is_whitespace)
             {
@@ -148,6 +149,16 @@ impl Cli {
             .collect::<Result<Vec<_>, String>>()?;
         // Only the reviewed definition supplies flags. A preset can select tokens,
         // never inject arguments, reorder them or enable a new flag by default.
+        if let Some(pool) = r.kv_pool {
+            let flag = self.kv_pool_flag.as_ref().ok_or("This engine has no KV reservation setting.")?;
+            let total = u64::from(r.context) * u64::from(r.concurrency);
+            let value = match pool {
+                KvPool::Full => "full".into(),
+                KvPool::Tokens(n) if n > 0 && u64::from(n) <= total => n.to_string(),
+                _ => return Err(format!("Reserve between 1 and {total} KV tokens across all slots.")),
+            };
+            args.extend([flag.clone(), value]);
+        }
         for (flag, token) in &self.optional_args {
             if r.generation_overrides.contains(token) {
                 args.extend([flag.clone(), token.render(g)]);

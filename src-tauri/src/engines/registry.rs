@@ -123,6 +123,17 @@ mod tests {
     const EXAMPLE: &str = include_str!("../../../examples/engines/example.json");
 
     #[test]
+    fn reservation_requires_one_distinct_flag() {
+        let mut file: serde_json::Value = serde_json::from_str(EXAMPLE).unwrap();
+        for flag in ["pool", "--pool 123", "--metrics", "--temp", "--kv={kv}"] {
+            file["engine"]["cli"]["kvPoolFlag"] = flag.into();
+            assert!(Registry::builtins().add(&file.to_string()).unwrap_err().contains("kvPoolFlag"));
+        }
+        file["engine"]["cli"]["kvPoolFlag"] = "--reserve-tokens".into();
+        Registry::builtins().add(&file.to_string()).unwrap();
+    }
+
+    #[test]
     fn optional_arguments_must_be_distinct_generation_pairs() {
         use serde_json::json;
         let mut file: serde_json::Value = serde_json::from_str(EXAMPLE).unwrap();

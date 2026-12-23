@@ -68,6 +68,8 @@ Before launch, the host checks the selected settings and required local files, i
 
 The top panel shows the running server. The editor below holds the settings for your next launch. Use **Runtime diagnostics → Inspect command** to review what the host will send before starting.
 
+For Basalt, leave **KV reservation** on **Dynamic** to let the cache grow with conversations. **Reserve tokens** sets the minimum allocation shared across slots. **Reserve all** allocates the entire pool at launch. **Context per session** still sets the limit for each conversation. Infernix takes a capacity in tokens and NInfer takes a shared budget in GiB. Clear either numeric field for automatic sizing.
+
 In this example, the Coding preset gives Basalt a 128K context and a 16K output limit. The pack includes DFlash2 and MTP. **Engine default** means Basalt chooses the drafter.
 
 ![Full Runtime page showing the running model, engine settings, saved presets and generation controls](images/runtime-full.png)
