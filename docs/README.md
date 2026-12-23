@@ -6,9 +6,42 @@
 
 The screenshots use an example library of 31 files across five engines. Filenames, sizes and presets are illustrative. Monitor shows live measurements from a local Basalt session. Check [engine compatibility](COMPATIBILITY.md) before choosing a model.
 
+## Verify a download
+
+Get the archive and `SHA256SUMS` from the [same release](https://github.com/pem-beep/inference-host/releases/latest). Compare the Windows hash from `Get-FileHash .\inference-host-windows-x86_64.zip` in PowerShell with its entry. On Linux, run `sha256sum --check --ignore-missing SHA256SUMS` in the download directory and check for `inference-host-linux-x86_64.tar.gz: OK`.
+
 ## Linux desktop
 
-Linux support is experimental. Build from a source checkout with Git, Node.js 24, npm, Rust stable and the [Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/#linux). On Ubuntu 24.04, install the desktop libraries and build from the repository root.
+The experimental x86-64 build targets Ubuntu 24.04 with a graphical desktop. The archive includes the app and notices. On Ubuntu 24.04, install the runtime libraries, extract the archive and launch it as your desktop user.
+
+```sh
+sudo apt-get update
+sudo apt-get install libwebkit2gtk-4.1-0 libayatana-appindicator3-1 librsvg2-2 libxdo3
+mkdir -p inference-host
+tar -xzf inference-host-linux-x86_64.tar.gz -C inference-host
+./inference-host/inference-host
+```
+
+Linux keeps settings in `~/.config/inference-host/settings.local.toml` and presets and runtime state in `~/.local/share/inference-host/`. It honors `XDG_CONFIG_HOME` and `XDG_DATA_HOME`. Use `LLM_CONTROL_SETTINGS` to select an existing configuration explicitly. Windows paths and Linux paths differ, so keep separate settings for each OS.
+
+## Build from source
+
+Install Git, Node.js 24 with npm and Rust stable. Clone the repository and follow the steps for your desktop.
+
+```sh
+git clone https://github.com/pem-beep/inference-host.git
+cd inference-host
+```
+
+**Windows** · Install the Rust MSVC toolchain, Visual Studio C++ Build Tools and WebView2. Run in PowerShell.
+
+```powershell
+npm.cmd ci
+.\build.bat
+.\run.bat
+```
+
+**Linux** · Install the [Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/#linux). On Ubuntu 24.04, run the following from the repository root.
 
 ```sh
 sudo apt-get update
@@ -21,15 +54,15 @@ npm run tauri build -- --no-bundle
 
 If you set `CARGO_TARGET_DIR`, run the executable from its `release` subdirectory. Open the app as your desktop user. In **Local setup**, choose a folder with a GGUF file and select a Linux build of `llama-server` with execute permission. Save the paths and start the model in **Runtime**. Check the model ID with **Test endpoint**, then send a short request from a client.
 
-Linux keeps settings in `~/.config/inference-host/settings.local.toml` and presets and runtime state in `~/.local/share/inference-host/`. It honors `XDG_CONFIG_HOME` and `XDG_DATA_HOME`. Use `LLM_CONTROL_SETTINGS` to select an existing configuration explicitly. Windows paths and Linux paths differ, so keep separate settings for each OS.
-
 The desktop app and native engines can run without Docker. NInfer uses a separate container and mounts an existing named volume read-only for inference. Select the Docker context that owns that volume and keep matching local files available for discovery. A separate Docker daemon has its own storage even if a volume has the same name.
 
 ## Runtime
 
 Open **Local setup** while the server is stopped to change the shared model folder or configure another engine. **Save paths** updates `settings.local.toml` and rescans immediately. It leaves your presets and client settings in place.
 
-For manual setup on Windows, copy [settings.toml](../settings.toml) to `settings.local.toml` if the local file is missing. Relative paths resolve beside the settings file. Environment variables take precedence and lock the corresponding fields. If `LLM_CONTROL_SETTINGS` selects a file with a different name, edit that file directly. Restart after manual edits.
+The Windows portable app keeps `settings.local.toml` and the default `data/inference-host` folder beside the executable. The source launchers use the checkout instead. When updating, close the app and replace just the executable and license files. Keep your local settings and data folder.
+
+For manual setup, copy [settings.toml](../settings.toml) to `settings.local.toml` if the local file is missing. Relative paths resolve beside the settings file. Environment variables take precedence and lock the corresponding fields. If `LLM_CONTROL_SETTINGS` selects a file with a different name, edit that file directly. Restart after manual edits.
 
 Before launch, the host checks the selected settings and required local files, including supported split models and draft companions. If you restore a missing file, select **Check again**. Only the running engine can confirm model compatibility.
 
