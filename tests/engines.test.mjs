@@ -15,6 +15,7 @@ import {
   setEngineControl,
   setOverride,
   resolveEffort,
+  settingsForPreset,
   settingsForStatus,
   speculationSetting,
 } from "../src/runtimeSettings.ts";
@@ -120,6 +121,18 @@ test("first-run setup is limited to unconfigured desktop sessions", () => {
     { lockedKeys: ["LLM_CONTROL_SETTINGS"] },
     { ninferDocker: { image: "local/test" } },
   ]) assert.equal(needsSetup({ ...fresh, ...overrides }), false);
+});
+
+test("loading and reconnecting apply the same legacy defaults without changing a preset", () => {
+  const data = panel();
+  const legacy = Object.freeze({ backend: "Example", model: "test.gguf", modelId: "test" });
+  const runtime = Object.freeze({ ...legacy, kvCapacity: 8192, spec: "none", controls: { threads: 4 } });
+  for (const saved of [legacy, runtime]) {
+    const preset = { schemaVersion: 1, name: "Existing", runtime: saved, generation: generationDefaults };
+    const loaded = settingsForPreset(data, preset);
+    assert.deepEqual(loaded, settingsForStatus(data, { phase: "ready", preset }).runtime);
+    assert.deepEqual(loaded, saved === legacy ? { ...legacy, kvCapacity: 0, spec: data.capabilities.Example.defaultSpec } : runtime);
+  }
 });
 
 test("tray restore keeps edits only for available models and the same active runtime", () => {

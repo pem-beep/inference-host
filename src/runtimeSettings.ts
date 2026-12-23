@@ -8,6 +8,7 @@ import type {
   GenerationSettings,
   GenerationToken,
   ModelInfo,
+  Preset,
   RuntimeSettings,
   RuntimeStatus,
 } from "./types";
@@ -165,6 +166,15 @@ export function needsSetup(data: BootstrapData) {
     && !Object.keys(data.capabilities).some(id => configuredModel(data, id));
 }
 
+// Applying a saved preset and reconnecting to it must handle legacy fields identically.
+export function settingsForPreset(data: BootstrapData, { runtime }: Preset): RuntimeSettings {
+  return {
+    ...runtime,
+    kvCapacity: runtime.kvCapacity ?? 0,
+    spec: runtime.spec || data.capabilities[runtime.backend].defaultSpec,
+  };
+}
+
 export function settingsForStatus(
   data: BootstrapData,
   status: RuntimeStatus,
@@ -186,13 +196,7 @@ export function settingsForStatus(
   }
   if (status.preset && Object.hasOwn(data.capabilities, status.preset.runtime.backend)) {
     return {
-      runtime: {
-        ...status.preset.runtime,
-        kvCapacity: status.preset.runtime.kvCapacity ?? 0,
-        spec:
-          status.preset.runtime.spec ||
-          data.capabilities[status.preset.runtime.backend].defaultSpec,
-      },
+      runtime: settingsForPreset(data, status.preset),
       generation: status.preset.generation,
       name: status.preset.name,
     };
