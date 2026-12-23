@@ -36,6 +36,10 @@ Run `npm.cmd run release:notes` with full Git history and tags. This prints a Ma
 
 ## Portable builds
 
-After a desktop build, run `npm run package:release` with the same Cargo target directory. The archive in `release/` contains only the executable and license notices. Pull requests produce short-lived Windows and Linux artifacts for testing. Extract them to empty directories and check first launch, saving paths, reopening and model discovery.
+After a desktop build, run `npm run package:release` with the same Cargo target directory. The archive in `release/` contains only the executable and license notices. Extract each archive to an empty directory and check first launch, saving paths, reopening and model discovery.
 
-Pushing an approved version tag from main triggers both clean builds. The workflow checks the tag against the package, lockfiles and Tauri versions, then publishes both archives and `SHA256SUMS` together. Only the final job has release write permissions.
+Documentation-only changes skip CI. Pull requests limited to `index.html`, CSS or TSX under `src/` and optional documentation run frontend tests and builds on Windows and Linux. Other pull requests and pushes to `main` also run Rust tests, check engine definitions and save both portable builds for seven days.
+
+Linux CI caches the [Ubuntu desktop libraries](.github/linux/Dockerfile) separately from Rust dependencies. The image refreshes monthly or when its Dockerfile changes. Building locally on Linux still works [without Docker](docs/README.md#linux-desktop).
+
+An approved version tag can reuse both archives from a successful `main` push at the exact tagged commit. If that run is still building, the workflow waits up to five minutes. If either archive is unavailable, it builds and checks both platforms again. Pull request archives never qualify. The tag must match the app version, and packaging checks the package, lockfiles and Tauri versions. Only the final job can publish both archives and `SHA256SUMS`.

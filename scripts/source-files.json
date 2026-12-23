@@ -1,4 +1,6 @@
 [
+  ".github/linux/Dockerfile",
+  ".github/linux/build.sh",
   ".github/workflows/check.yml",
   ".gitignore",
   "AGENTS.md",
@@ -28,6 +30,8 @@
   "run.bat",
   "scripts/build.ps1",
   "scripts/check-engines.mjs",
+  "scripts/ci-plan.mjs",
+  "scripts/ci-plan.test.mjs",
   "scripts/commits.mjs",
   "scripts/commits.test.mjs",
   "scripts/dev.ps1",
