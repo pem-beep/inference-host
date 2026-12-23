@@ -13,6 +13,49 @@ function workspaceServer() {
   });
 }
 
+test("custom controls are reviewable at import and editable in Runtime without backfilling old presets", async () => {
+  const server = await workspaceServer();
+  try {
+    const { ImportReview } = await server.ssrLoadModule("/src/EngineImport.tsx");
+    const { EnginePanel } = await server.ssrLoadModule("/src/panels/EnginePanel.tsx");
+    const { defaultRuntime } = await server.ssrLoadModule("/src/runtimeSettings.ts");
+    const { default: example } = await server.ssrLoadModule("/examples/engines/example.json");
+    const controls = [
+      { id: "threads", label: "Threads", type: "integer", flag: "--threads", min: 0, max: 96, default: 0 },
+      { id: "scale", label: "Scale", type: "number", flag: "--scale", min: 0.5 },
+      { id: "mode", label: "Mode", type: "choice", flag: "--mode", options: ["fast", "full"] },
+      { id: "cache", label: "Cache", type: "boolean", flag: "--cache", default: true },
+    ];
+    const engine = { ...example.engine, cli: { ...example.engine.cli, controls } };
+    const preview = { id: "Example", engine, plan: { program: "server", args: ["--threads", "0", "--cache"] }, warnings: [] };
+    const review = renderToStaticMarkup(createElement(ImportReview, { preview }));
+    assert.match(review, /Optional arguments.*--threads.*integer, min 0, max 96.*--scale.*number, min 0.5/s);
+    assert.match(review, /--mode.*fast \| full.*--cache.*switch/s);
+    const data = { capabilities: { Example: engine }, models: { Example: [] }, engineWarnings: [] };
+    const { default: Inventory } = await server.ssrLoadModule("/src/Inventory.tsx");
+    const inventory = renderToStaticMarkup(createElement(Inventory, { data, tab: "engines", status: { phase: "stopped" } }));
+    assert.match(inventory, /Threads.*--threads.*Cache.*--cache/s);
+    const runtime = defaultRuntime(data, "Example");
+    const edit = controls => renderToStaticMarkup(createElement(EnginePanel, {
+      data, runtime: { ...runtime, controls }, dockerNames: null,
+    }));
+    const fresh = edit(runtime.controls);
+    assert.match(fresh, /id="engine-control-threads"[^>]*step="1"[^>]*min="0" max="96"[^>]*value="0"/);
+    assert.match(fresh, /value="send" selected="">Send flag/);
+    const old = edit(undefined);
+    assert.doesNotMatch(old, /value="send" selected=""/);
+    assert.match(old, /id="engine-control-threads"[^>]*value=""/);
+    const edited = edit({ scale: 1.25, mode: "full", cache: false });
+    assert.match(edited, /id="engine-control-scale"[^>]*step="any"[^>]*value="1.25"/);
+    assert.match(edited, /value="full" selected="">full.*selected="">Omit flag/s);
+    assert.match(edited, /aria-label="Reset Scale"/);
+    assert.match(edit({ mode: "obsolete", legacy: 0 }), /obsolete.*no longer supported.*Remove legacy/s);
+    assert.match(edit({ threads: 97 }), /97.*no longer supported/);
+  } finally {
+    await server.close();
+  }
+});
+
 test("engine imports show launch arguments before trust and only managed definitions can be removed", async () => {
   const server = await workspaceServer();
   try {

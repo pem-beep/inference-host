@@ -114,6 +114,7 @@
   "src/logstats.ts",
   "src/main.tsx",
   "src/panels/ControlPanel.tsx",
+  "src/panels/EngineControls.tsx",
   "src/panels/EnginePanel.tsx",
   "src/panels/GenerationPanel.tsx",
   "src/panels/PresetsPanel.tsx",

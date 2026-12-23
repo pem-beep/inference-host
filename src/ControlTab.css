@@ -20,7 +20,9 @@
 .generation-defaults summary span { margin-left: auto; font-weight: 400; text-align: right; }
 .generation-defaults[open] summary svg:last-child { transform: rotate(90deg); }
 .generation-defaults .panel-body { padding-top: 0; }
-.generation-defaults .field-grid { gap: 16px 14px; }
+.generation-defaults .field-grid, .field-grid.engine-controls { gap: 16px 14px; }
+.engine-controls .field { min-width: 0; overflow-wrap: anywhere; }
+.engine-controls [role="alert"] { color: var(--accent); }
 .generation-field { margin-bottom: 0; }
 .generation-field > span { flex-wrap: wrap; gap: 4px 8px; }
 .generation-field select:has(option[value=""]:checked) { color: var(--muted); }

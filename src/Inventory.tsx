@@ -246,6 +246,9 @@ function Capabilities({ id, engine, model, paths, ninfer }: {
         <div><dt>KV cache formats</dt>
           <dd>{kv.length ? kv.map(type => <code key={type}>{type}</code>) : "Not exposed by this definition"}</dd></div>
         {cli?.kvPoolFlag && <div><dt>KV reservation</dt><dd>Dynamic, token count or full pool</dd></div>}
+        {cli?.controls?.map(control => <div key={control.id}>
+          <dt>{control.label}</dt><dd><code>{control.flag}</code></dd>
+        </div>)}
         <div><dt>Speculative decoding</dt><dd>{speculation}</dd></div>
         {model && <div><dt>Selected file</dt><dd>{evidence ?? (id === "Basalt"
           ? "No recognized drafter section found" : id === "Strata" ? "Configuration only · files checked at launch"
