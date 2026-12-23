@@ -31,6 +31,8 @@ pub struct Cli {
     pub docker: Option<docker::Docker>,
     working_dir: Option<WorkingDir>,
     args: Vec<Argument>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    optional_args: Vec<(String, GenerationToken)>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
@@ -129,6 +131,7 @@ impl Engine {
 
 mod arguments;
 use arguments::Argument;
+pub use arguments::GenerationToken;
 #[cfg(test)]
 mod contract;
 pub(crate) mod docker;

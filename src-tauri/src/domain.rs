@@ -47,6 +47,9 @@ pub struct RuntimeSettings {
     /// Infernix: keep token embeddings in pinned host RAM instead of VRAM.
     #[serde(default)]
     pub embedding_host: bool,
+    /// Omitted in v1 presets that predate optional server defaults.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub generation_overrides: Vec<crate::engines::GenerationToken>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

@@ -95,6 +95,7 @@ pub fn discover(dir: &Path) -> Result<Vec<ModelInfo>, String> {
                 spec: "mtp4".into(),
                 vision: false,
                 embedding_host: false,
+                generation_overrides: Vec::new(),
             }),
         });
     }

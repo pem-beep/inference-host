@@ -74,6 +74,16 @@ fn editor_presets_plan_without_launching() {
             normal.args.contains(&target),
             "{id} must pass the model as a single argument"
         );
+        // Opting in to one value must leave all other optional flags out.
+        for (flag, token) in &definition.optional_args {
+            assert!(!normal.args.contains(flag), "{id} sent {flag} by default");
+            let mut selected = preset.clone();
+            selected.runtime.generation_overrides = vec![*token];
+            let args = command_builder::launch(&paths, &selected, false).unwrap().args;
+            assert_eq!(args.len(), normal.args.len() + 2, "{id} {flag}");
+            assert!(args.starts_with(&normal.args), "{id} changed fixed arguments");
+            assert_eq!(&args[normal.args.len()], flag);
+        }
         println!(
             "Verified {id} ({kind}) with {} launch arguments",
             normal.args.len()

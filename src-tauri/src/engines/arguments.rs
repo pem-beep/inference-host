@@ -8,6 +8,7 @@ use std::path::Path;
 #[serde(untagged)]
 pub(super) enum Argument {
     Token(Token),
+    Generation(GenerationToken),
     Literal(String),
 }
 
@@ -27,6 +28,11 @@ pub(super) enum Token {
     Kv,
     #[serde(rename = "{spec}")]
     Spec,
+}
+
+/// The same tokens can be unconditional in args or opt-in in optionalArgs.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+pub enum GenerationToken {
     #[serde(rename = "{maxTokens}")]
     MaxTokens,
     #[serde(rename = "{temperature}")]
@@ -43,6 +49,24 @@ pub(super) enum Token {
     FrequencyPenalty,
     #[serde(rename = "{repeatPenalty}")]
     RepeatPenalty,
+    #[serde(rename = "{reasoningEffort}")]
+    ReasoningEffort,
+}
+
+impl GenerationToken {
+    fn render(self, g: &crate::domain::GenerationSettings) -> String {
+        match self {
+            Self::MaxTokens => g.max_tokens.to_string(),
+            Self::Temperature => g.temperature.to_string(),
+            Self::TopK => g.top_k.to_string(),
+            Self::TopP => g.top_p.to_string(),
+            Self::MinP => g.min_p.to_string(),
+            Self::PresencePenalty => g.presence_penalty.to_string(),
+            Self::FrequencyPenalty => g.frequency_penalty.to_string(),
+            Self::RepeatPenalty => g.repeat_penalty.to_string(),
+            Self::ReasoningEffort => g.reasoning_effort.clone(),
+        }
+    }
 }
 
 impl Cli {
@@ -63,6 +87,28 @@ impl Cli {
         {
             return Err("cli.args requires {model}".into());
         }
+        let mut flags = self.args.iter().filter_map(|arg| match arg {
+            Argument::Literal(value) => Some(value.as_str()),
+            _ => None,
+        }).collect::<std::collections::BTreeSet<_>>();
+        let optional = self.optional_args.iter().map(|(flag, _)| (flag, "cli.optionalArgs"));
+        for (flag, field) in optional {
+            if !flag.starts_with('-') || flag.trim_start_matches('-').is_empty()
+                || flag.contains(['{', '}', '\0', '=']) || flag.contains(char::is_whitespace)
+            {
+                return Err(format!("{field} requires a single flag"));
+            }
+            if !flags.insert(flag.as_str()) {
+                return Err(format!("{field} repeats {flag}"));
+            }
+        }
+        for (index, (_, token)) in self.optional_args.iter().enumerate() {
+            if self.optional_args[..index].iter().any(|(_, t)| t == token)
+                || self.args.iter().any(|arg| matches!(arg, Argument::Generation(t) if t == token))
+            {
+                return Err(format!("cli.optionalArgs[{index}] repeats a generation setting"));
+            }
+        }
         Ok(())
     }
 
@@ -79,7 +125,7 @@ impl Cli {
                 r.backend, self.extension
             ));
         }
-        self.args
+        let mut args = self.args
             .iter()
             .map(|arg| {
                 Ok(match arg {
@@ -92,20 +138,21 @@ impl Cli {
                     Argument::Token(Token::Concurrency) => r.concurrency.to_string(),
                     Argument::Token(Token::Kv) => r.kv_type.clone(),
                     Argument::Token(Token::Spec) => r.spec.clone(),
-                    Argument::Token(Token::MaxTokens) => g.max_tokens.to_string(),
-                    Argument::Token(Token::Temperature) => g.temperature.to_string(),
-                    Argument::Token(Token::TopK) => g.top_k.to_string(),
-                    Argument::Token(Token::TopP) => g.top_p.to_string(),
-                    Argument::Token(Token::MinP) => g.min_p.to_string(),
-                    Argument::Token(Token::PresencePenalty) => g.presence_penalty.to_string(),
-                    Argument::Token(Token::FrequencyPenalty) => g.frequency_penalty.to_string(),
-                    Argument::Token(Token::RepeatPenalty) => g.repeat_penalty.to_string(),
+                    Argument::Generation(token) => token.render(g),
                     Argument::Literal(literal) if literal.contains(['{', '}', '\0']) => {
                         return Err(format!("Unknown engine argument: {literal}"));
                     }
                     Argument::Literal(literal) => literal.to_owned(),
                 })
             })
-            .collect()
+            .collect::<Result<Vec<_>, String>>()?;
+        // Only the reviewed definition supplies flags. A preset can select tokens,
+        // never inject arguments, reorder them or enable a new flag by default.
+        for (flag, token) in &self.optional_args {
+            if r.generation_overrides.contains(token) {
+                args.extend([flag.clone(), token.render(g)]);
+            }
+        }
+        Ok(args)
     }
 }

@@ -423,6 +423,13 @@ mod tests {
             assert_eq!(plan.program, dir.join("fake.exe").display().to_string());
             assert_eq!(plan.args[1], dir.join("my model.GGUF").display().to_string());
             assert_eq!(&plan.args[2..], ["--alias", "my model", "--host", "127.0.0.1", "--port", "8080", "--ctx-size", "8192", "--parallel", "2", "--metrics"]);
+            let mut greedy = restored.clone();
+            greedy.generation.temperature = 0.0;
+            greedy.runtime.generation_overrides.push(crate::engines::GenerationToken::Temperature);
+            let explicit = launch(&paths, &greedy, false).unwrap();
+            assert_eq!(&explicit.args[plan.args.len()..], ["--temp", "0"]);
+            greedy.runtime.generation_overrides.clear();
+            assert_eq!(launch(&paths, &greedy, false).unwrap().args, plan.args);
             let mut docker = restored;
             docker.runtime.backend = "DockerGGUF".into();
             let plan = launch(&paths, &docker, true).unwrap();
@@ -470,14 +477,14 @@ mod tests {
             "args":["serve","{model}","{alias}","{context}","{totalContext}",
                 "{concurrency}","{kv}","{spec}","{maxTokens}","{temperature}",
                 "{topK}","{topP}","{minP}","{presencePenalty}","{frequencyPenalty}",
-                "{repeatPenalty}","{alias}","a literal with spaces"]
+                "{repeatPenalty}","{reasoningEffort}","{alias}","a literal with spaces"]
         }"#).unwrap();
         let model = Path::new("my model.GGUF");
         let plan = cli.plan(model, &p, Path::new("server.exe")).unwrap();
         assert_eq!(plan.args, [
             "serve", "my model.GGUF", "local & {model}", "4096", "12288",
             "3", "int8", "draft", "32768", "0.7", "20", "0.95", "0", "-0.5",
-            "0.25", "1.2", "local & {model}", "a literal with spaces"
+            "0.25", "1.2", "xhigh", "local & {model}", "a literal with spaces"
         ]);
     }
 
@@ -539,6 +546,61 @@ mod tests {
         std::fs::remove_file(dir.join("compact.basalt")).unwrap();
         std::fs::remove_file(dir.join("qwen3_8_27b.ninfer")).unwrap();
         std::fs::remove_dir(dir).unwrap();
+    }
+
+    #[test]
+    fn optional_defaults_round_trip_without_changing_existing_launches() {
+        use crate::domain::BASALT;
+        use crate::engines::GenerationToken::*;
+        let mut p = preset(0, "none");
+        p.runtime.backend = BASALT.into();
+        let cli = crate::engines::cli(BASALT).unwrap();
+        let model = Path::new("sample.basalt");
+        let old = serde_json::to_value(&p).unwrap();
+        assert!(old["runtime"].get("generationOverrides").is_none());
+        let mut restored: Preset = serde_json::from_value(old).unwrap();
+        let baseline = cli.arguments(model, &restored).unwrap();
+        for flag in ["--temperature", "--reasoning-effort", "--max-tokens", "--spec", "--drafter"] {
+            assert!(!baseline.iter().any(|arg| arg == flag));
+        }
+        assert!(baseline.iter().any(|arg| arg == "--fit-max-tokens"));
+
+        restored.runtime.generation_overrides = vec![ReasoningEffort, Temperature, Temperature];
+        let saved = serde_json::to_string(&restored).unwrap();
+        let mut reloaded: Preset = serde_json::from_str(&saved).unwrap();
+        let selected = cli.arguments(model, &reloaded).unwrap();
+        assert_eq!(selected[..baseline.len()], baseline);
+        assert_eq!(selected[baseline.len()..], ["--temperature", "0.7", "--reasoning-effort", "xhigh"]);
+        reloaded.runtime.generation_overrides = vec![TopK, TopP, MinP, PresencePenalty, FrequencyPenalty, RepeatPenalty];
+        let other = cli.arguments(model, &reloaded).unwrap();
+        assert_eq!(other[baseline.len()..], [
+            "--top-k", "20", "--top-p", "0.95", "--min-p", "0",
+            "--presence-penalty", "0", "--frequency-penalty", "0", "--repetition-penalty", "1",
+        ]);
+        reloaded.runtime.generation_overrides.clear();
+        assert_eq!(cli.arguments(model, &reloaded).unwrap(), baseline);
+    }
+
+    #[test]
+    fn llama_effort_does_not_change_slot_math_or_existing_sampling() {
+        use crate::engines::GenerationToken;
+        let mut p = preset(0, "none");
+        p.runtime.backend = LLAMA_CPP.into();
+        p.runtime.context = 4096;
+        p.runtime.concurrency = 3;
+        p.runtime.kv_type = "f16".into();
+        p.generation.top_k = 64;
+        let cli = crate::engines::cli(LLAMA_CPP).unwrap();
+        let model = Path::new("sample.gguf");
+        let mut expected = cli.arguments(model, &p).unwrap();
+        for pair in [["--ctx-size", "12288"], ["--parallel", "3"], ["-ctk", "f16"],
+            ["-ctv", "f16"], ["--top-k", "64"], ["--repeat-penalty", "1"]] {
+            assert!(expected.windows(2).any(|args| args == pair));
+        }
+        assert!(!expected.iter().any(|arg| arg == "--reasoning-effort"));
+        p.runtime.generation_overrides.push(GenerationToken::ReasoningEffort);
+        expected.extend(["--reasoning-effort".into(), "xhigh".into()]);
+        assert_eq!(cli.arguments(model, &p).unwrap(), expected);
     }
 
     #[test]
@@ -798,6 +860,7 @@ mod tests {
                 spec: spec.into(),
                 vision: false,
                 embedding_host: false,
+                generation_overrides: Vec::new(),
             },
             generation: GenerationSettings {
                 max_tokens: 32768,

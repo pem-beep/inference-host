@@ -42,19 +42,31 @@ The outer object contains `version` (1), `id` and `engine`. Start IDs with an AS
 | `kvTypes`, `defaultKvType` | Nonempty list of unique KV types and one default from that list |
 | `specOptions`, `defaultSpec` | Speculation choices and default. Use `["none"]` and `"none"` for a server without speculation |
 | `defaultContext`, `defaultConcurrency` | Optional positive values. Defaults are 65536 tokens per slot and one slot |
-| `generationEfforts` | Optional list of supported reasoning levels. Defaults to `low`, `medium`, `high`, `xhigh`. Include `none` to allow disabling reasoning. |
+| `generationEfforts` | Reasoning choices for the editor. Defaults to `low`, `medium`, `high`, `xhigh`. Bind `{reasoningEffort}` to pass a choice to the server. Include `none` only when the server accepts it as a literal value. |
 | `cli.extension` | One lowercase file extension without a dot. File matching ignores case |
 | `cli.env` | Uppercase executable environment variable ending in `_SERVER` |
 | `cli.workingDir` | Optional `bin` for the executable directory or `parent` for its parent. Otherwise inherit the panel's working directory |
 | `cli.metrics` | Optional numeric metrics format, `llama.cpp` or `basalt`. Omit for engines without a compatible endpoint. |
 | `cli.args` | An array of individual arguments. Include `{model}` and use a separate string for each flag and value |
+| `cli.optionalArgs` | Optional list of flag and generation token pairs. The host omits each pair until the preset explicitly selects it. |
 
 The metrics format selects a built-in parser and a fixed endpoint on the managed loopback server. It accepts no custom URLs. For llama-server use `"metrics": "llama.cpp"` and include `"--metrics"` in the argument list, as in both examples. Remove both for servers without that option. Basalt uses `/metrics?format=prometheus`. Check Monitor during a request to confirm token speed. The engine ID has no effect on metrics selection.
 
 Each string is one argument. Use a whole token for each substitution. Rust supplies the path, so leave off any shell quotes. The alias defaults to the file stem.
 
 - Runtime tokens are `{model}`, `{alias}`, `{context}` (per slot), `{totalContext}` (all slots), `{concurrency}`, `{kv}` and `{spec}`.
-- Generation tokens are `{maxTokens}`, `{temperature}`, `{topK}`, `{topP}`, `{minP}`, `{presencePenalty}`, `{frequencyPenalty}` and `{repeatPenalty}`.
+- Generation tokens are `{maxTokens}`, `{temperature}`, `{topK}`, `{topP}`, `{minP}`, `{presencePenalty}`, `{frequencyPenalty}`, `{repeatPenalty}` and `{reasoningEffort}`.
+
+For example, a server that accepts temperature and reasoning defaults can use this fragment inside `cli`.
+
+```json
+"optionalArgs": [
+  ["--temperature", "{temperature}"],
+  ["--reasoning-effort", "{reasoningEffort}"]
+]
+```
+
+Choose `args` for values that must always be sent. Use `optionalArgs` to preserve a server default until a user selects an override. Each enabled pair adds two arguments after `args`, in definition order. Use each optional token and flag once, and keep it out of `args`. Existing presets select no overrides. Check **Inspect command** for both states.
 
 ## Test a definition without a server
 
@@ -65,7 +77,7 @@ npm run check:engines
 npm run check:engines -- ./engines.local
 ```
 
-The check reads every top-level JSON definition, builds a preset with the editor defaults and loads it through the Rust preset store. It discovers an empty model with an uppercase extension and spaces in its path. It prepares launch plans with and without output capture using a placeholder executable or a Docker command. It never starts either process. Temporary files are removed after the check.
+The check reads every top-level JSON definition, builds a preset with the editor defaults and loads it through the Rust preset store. It discovers an empty model with an uppercase extension and spaces in its path. It prepares launch plans with and without output capture using a placeholder executable or a Docker command. It also checks that each optional flag can be added independently. It never starts either process. Temporary files are removed after the check.
 
 - If a diagnostic mentions `cli.args[3]`, inspect the fourth element. Each placeholder occupies an entire argument.
 - If you declare multiple KV or speculation choices, include `{kv}` or `{spec}` in the corresponding argument position. For a fixed setting, declare one choice.

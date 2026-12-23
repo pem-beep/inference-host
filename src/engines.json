@@ -26,7 +26,8 @@
           "--top-k", "{topK}", "--top-p", "{topP}", "--min-p", "{minP}",
           "--presence-penalty", "{presencePenalty}", "--frequency-penalty", "{frequencyPenalty}",
           "--repeat-penalty", "{repeatPenalty}", "--alias", "{alias}"
-        ]
+        ],
+        "optionalArgs": [["--reasoning-effort", "{reasoningEffort}"]]
       }
     },
     "Strata": {
@@ -49,6 +50,13 @@
           "--kv", "{kv}", "--fit-max-tokens", "--max-running", "{concurrency}",
           "--health-loading", "503", "--cors-origin", "http://tauri.localhost",
           "--cors-origin", "https://tauri.localhost", "--cors-origin", "http://localhost:1420"
+        ],
+        "optionalArgs": [
+          ["--temperature", "{temperature}"],
+          ["--top-k", "{topK}"], ["--top-p", "{topP}"], ["--min-p", "{minP}"],
+          ["--presence-penalty", "{presencePenalty}"], ["--frequency-penalty", "{frequencyPenalty}"],
+          ["--repetition-penalty", "{repeatPenalty}"],
+          ["--reasoning-effort", "{reasoningEffort}"]
         ]
       }
     }

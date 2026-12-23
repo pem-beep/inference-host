@@ -20,7 +20,8 @@
         "--port", "8080",
         "--ctx-size", "{totalContext}",
         "--parallel", "{concurrency}", "--metrics"
-      ]
+      ],
+      "optionalArgs": [["--temp", "{temperature}"]]
     }
   }
 }

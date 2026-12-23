@@ -136,6 +136,7 @@ pub fn discover(model_dir: &Path) -> Result<BTreeMap<String, Vec<ModelInfo>>, St
                 spec: if has_draft { "dflash2" } else { "none" }.into(),
                 vision: model_dir.join(GLIMMER_VISION).is_file(),
                 embedding_host: false,
+                generation_overrides: Vec::new(),
             }),
         });
     }

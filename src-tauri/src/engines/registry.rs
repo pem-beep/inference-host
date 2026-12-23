@@ -123,6 +123,28 @@ mod tests {
     const EXAMPLE: &str = include_str!("../../../examples/engines/example.json");
 
     #[test]
+    fn optional_arguments_must_be_distinct_generation_pairs() {
+        use serde_json::json;
+        let mut file: serde_json::Value = serde_json::from_str(EXAMPLE).unwrap();
+        file["engine"]["cli"]["args"] = json!(["{model}", "--temp", "{temperature}"]);
+        for invalid in [
+            json!([["--other", "{temperature}"]]),
+            json!([["--temp", "{topK}"]]),
+            json!([["--k", "{topK}"], ["--top-k", "{topK}"]]),
+            json!([["--k", "{topK}"], ["--k", "{topP}"]]),
+            json!([["--flag value", "{topP}"]]),
+            json!([["--model", "{model}"]]),
+            json!([["--k", "{typo}"]]),
+            json!([["--k"]]),
+        ] {
+            file["engine"]["cli"]["optionalArgs"] = invalid;
+            assert!(Registry::builtins().add(&file.to_string()).is_err());
+        }
+        file["engine"]["cli"]["optionalArgs"] = json!([["--top-k", "{topK}"]]);
+        Registry::builtins().add(&file.to_string()).unwrap();
+    }
+
+    #[test]
     fn rejects_invalid_files_without_mutating_the_registry() {
         let mut registry = Registry::builtins();
         let count = registry.engines.len();
