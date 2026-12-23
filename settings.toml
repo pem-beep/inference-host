@@ -18,8 +18,12 @@
 
 # Folder scanned for models: *.gguf for llama.cpp, *.ninfer for NInfer,
 # *.basalt for Basalt, and *.ninfer or *.infernix for Infernix.
-# Top level only, no subfolders.
+# Top level only, except for files named in llama.cpp model profiles.
 model_dir = "models"
+
+# Optional trusted JSON file for llama.cpp model aliases and companion files.
+# LLM_MODEL_PROFILES overrides this path. Restart after editing profiles.
+model_profiles = ""
 
 # Where presets and runtime state are stored.
 data_dir = "data/inference-host"

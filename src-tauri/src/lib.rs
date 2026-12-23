@@ -35,6 +35,7 @@ async fn bootstrap(app: AppHandle, state: State<'_, AppState>) -> Result<Bootstr
     let paths = state.paths.read().await;
     let status = state.runtime.refresh(&paths, app).await?;
     let mut warnings = engines::warnings().to_vec();
+    warnings.extend_from_slice(model_catalog::profiles::warnings());
     let mut models = model_catalog::discover(&paths.model_dir).unwrap_or_else(|error| {
         warnings.push(error);
         engines::registry().keys().map(|id| (id.clone(), Vec::new())).collect()
@@ -45,10 +46,13 @@ async fn bootstrap(app: AppHandle, state: State<'_, AppState>) -> Result<Bootstr
     });
     models.insert(domain::STRATA.into(), prepared);
     let mut presets = state.presets.load()?;
-    // Migrate stale model ids: the catalog is the source of truth for the
-    // id a model file serves under (ids were once shared across files).
+    // Migrate legacy shared ids. For llama.cpp the alias is a launch argument
+    // saved in the preset. Adding or removing a profile must not rewrite it.
     let mut changed = false;
     for preset in &mut presets {
+        if preset.runtime.backend == domain::LLAMA_CPP {
+            continue;
+        }
         if let Some(entry) = models
             .get(&preset.runtime.backend)
             .and_then(|list| list.iter().find(|model| model.file == preset.runtime.model))
