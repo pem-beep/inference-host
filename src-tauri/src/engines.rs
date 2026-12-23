@@ -8,8 +8,8 @@ use crate::platform::valid_executable;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Engine {
     summary: String,
-    default_context: Option<std::num::NonZeroU32>,
-    default_concurrency: Option<std::num::NonZeroU16>,
+    pub(crate) default_context: Option<std::num::NonZeroU32>,
+    pub(crate) default_concurrency: Option<std::num::NonZeroU16>,
     generation_efforts: Option<Vec<String>>,
     // Accept older v1 definitions without exposing retired fields to the UI.
     #[serde(rename = "benchmarkEfforts", skip_serializing)]

@@ -81,6 +81,7 @@ pub fn discover(dir: &Path) -> Result<Vec<ModelInfo>, String> {
             backend: STRATA.into(),
             acceleration: None,
             draft_present: None,
+            projector_present: None,
             runtime_defaults: Some(RuntimeSettings {
                 backend: STRATA.into(),
                 model: file,

@@ -14,7 +14,15 @@ use std::{fs, path::Path};
 
 use serde_json::{Value, json};
 
-use crate::{domain::Preset, model_catalog::is_fast_mtp_target, settings::AppPaths};
+use crate::{domain::{LLAMA_CPP, Preset}, model_catalog::{is_fast_mtp_target, profiles}, settings::AppPaths};
+
+fn supports_vision(preset: &Preset) -> bool {
+    match preset.runtime.backend.as_str() {
+        crate::domain::NINFER | crate::domain::INFERNIX => true,
+        LLAMA_CPP => profiles::find(&preset.runtime.model).is_some_and(|p| p.projector.is_some()),
+        _ => false,
+    }
+}
 
 const BASE_URL: &str = "http://127.0.0.1:8080/v1";
 
@@ -121,17 +129,14 @@ fn write_pi(path: &Path, preset: &Preset) -> Result<(), String> {
         .as_object_mut()
         .ok_or_else(|| "Pi model entry is not an object".to_owned())?;
     let mut name = format!("{}: {}", preset.runtime.backend, preset.runtime.model);
-    if is_fast_mtp_target(&preset.runtime.model) {
+    if preset.runtime.backend == LLAMA_CPP && is_fast_mtp_target(&preset.runtime.model) {
         name.push_str(" [FastMTP]");
     }
     model.insert("id".into(), preset.runtime.model_id.clone().into());
     model.insert("name".into(), name.into());
     model.insert("contextWindow".into(), preset.runtime.context.into());
     model.insert("maxTokens".into(), preset.generation.max_tokens.into());
-    if preset.runtime.backend == crate::domain::NINFER
-        || preset.runtime.backend == crate::domain::INFERNIX
-        || preset.runtime.model == crate::model_catalog::GLIMMER_MODEL
-    {
+    if supports_vision(preset) {
         model.insert(
             "input".into(),
             if preset.runtime.vision {
@@ -264,8 +269,7 @@ fn write_deepseek(path: &Path, preset: &Preset) -> Result<(), String> {
     model.insert("name".into(), format!("{}: {}", preset.runtime.backend, preset.runtime.model).into());
     model.insert("contextWindow".into(), preset.runtime.context.into());
     model.insert("maxTokens".into(), preset.generation.max_tokens.into());
-    let vision = preset.runtime.vision && (preset.runtime.backend == crate::domain::NINFER || preset.runtime.backend == crate::domain::INFERNIX
-        || preset.runtime.model == crate::model_catalog::GLIMMER_MODEL);
+    let vision = preset.runtime.vision && supports_vision(preset);
     model.insert("input".into(), Y::Sequence(if vision { vec!["text".into(), "image".into()] } else { vec!["text".into()] }));
     if let Some(default) = rows.iter_mut().find(|r| r.get("id").and_then(Y::as_str) == Some("agent-default-model"))
         .and_then(|r| r.get_mut("config")).and_then(Y::as_mapping_mut) {

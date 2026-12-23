@@ -2,7 +2,7 @@ use std::path::Path;
 
 use crate::{
     domain::{INFERNIX, LLAMA_CPP, LaunchPlan, NINFER, Preset, STRATA},
-    model_catalog::{GLIMMER_DRAFT, GLIMMER_MODEL, GLIMMER_VISION, fast_mtp_draft, is_fast_mtp_target},
+    model_catalog::profiles::{self, DraftKind, Profile},
     settings::AppPaths,
 };
 
@@ -48,8 +48,15 @@ pub fn build(paths: &AppPaths, preset: &Preset) -> Result<LaunchPlan, String> {
             runtime.backend, runtime.kv_type
         ));
     }
-    let glimmer = runtime.backend == LLAMA_CPP && runtime.model == GLIMMER_MODEL;
-    if !capability.spec_options.contains(&runtime.spec) && !(glimmer && runtime.spec == "dflash2") {
+    let profile = if runtime.backend == LLAMA_CPP { profiles::find(&runtime.model) } else { None };
+    // Only the original built-in FastMTP binding chose a server implicitly.
+    // A new profile must never redirect an existing ordinary GGUF preset.
+    let custom_fast = profile.is_some_and(|p| p.is_custom() && p.is_fast_mtp());
+    if runtime.backend == LLAMA_CPP && custom_fast != (runtime.spec == "fastMtp") {
+        return Err("The FastMTP profile changed. Reselect the model to review its server and draft.".into());
+    }
+    let profiled_spec = custom_fast || (runtime.spec == "dflash2" && profile.is_some_and(Profile::supports_dflash2));
+    if !capability.spec_options.contains(&runtime.spec) && !profiled_spec {
         return Err(format!(
             "Unsupported {} spec: {}",
             runtime.backend, runtime.spec
@@ -61,13 +68,16 @@ pub fn build(paths: &AppPaths, preset: &Preset) -> Result<LaunchPlan, String> {
     if !paths.model_dir.is_dir() {
         return Err("Choose an existing model folder in Local setup.".into());
     }
-    if !glimmer && runtime.model.contains(['/', '\\', ':']) {
+    if profile.is_none() && runtime.model.contains(['/', '\\', ':']) {
         return Err("Select a file directly inside the model folder.".into());
     }
     let model = paths.model_dir.join(&runtime.model);
     if !model.is_file() {
         return Err(format!("Model file missing: {}. Rescan Models and select an available file.",
             model.display()));
+    }
+    if profile.is_some() {
+        profiles::resolve(&paths.model_dir, &runtime.model)?;
     }
     let split_model = match runtime.backend.as_str() {
         INFERNIX => Some("infernix"),
@@ -80,7 +90,7 @@ pub fn build(paths: &AppPaths, preset: &Preset) -> Result<LaunchPlan, String> {
         check_shards(&runtime.model, &paths.model_dir)?;
     }
 
-    if !crate::model_catalog::accepts(&runtime.backend, &model) {
+    if !crate::model_catalog::accepts(&runtime.backend, Path::new(&runtime.model)) {
         return Err(format!("{} cannot start from {}. Select a compatible model in Models.",
             runtime.backend, runtime.model));
     }
@@ -90,7 +100,7 @@ pub fn build(paths: &AppPaths, preset: &Preset) -> Result<LaunchPlan, String> {
             paths.ninfer.validate()?;
             Ok(ninfer_plan(preset, &paths.ninfer))
         }
-        LLAMA_CPP => llama_plan(paths, preset),
+        LLAMA_CPP => llama_plan(paths, preset, profile),
         INFERNIX => infernix_plan(paths, preset),
         id => crate::engines::server_plan(paths, id, &model, preset),
     }
@@ -284,10 +294,9 @@ fn ninfer_plan(preset: &Preset, docker: &crate::settings::NinferDocker) -> Launc
     }
 }
 
-fn llama_plan(paths: &AppPaths, preset: &Preset) -> Result<LaunchPlan, String> {
+fn llama_plan(paths: &AppPaths, preset: &Preset, profile: Option<&Profile>) -> Result<LaunchPlan, String> {
     let runtime = &preset.runtime;
-    let fast_mtp = is_fast_mtp_target(&runtime.model);
-    let (program, key) = if fast_mtp {
+    let (program, key) = if profile.is_some_and(Profile::is_fast_mtp) {
         (&paths.fast_mtp_server, "fast_mtp_server")
     } else {
         (&paths.llama_server, "llama_server")
@@ -296,12 +305,10 @@ fn llama_plan(paths: &AppPaths, preset: &Preset) -> Result<LaunchPlan, String> {
     let mut plan = crate::engines::cli(LLAMA_CPP)?
         .plan(&paths.model_dir.join(&runtime.model), preset, program)?;
     let args = &mut plan.args;
-    if runtime.model == GLIMMER_MODEL {
+    if let Some(file) = profile.and_then(|p| p.projector.as_deref()) {
         if runtime.vision {
-            let projector = paths.model_dir.join(GLIMMER_VISION);
-            if !projector.is_file() {
-                return Err(format!("Glimmer projector missing: {}", projector.display()));
-            }
+            let projector = profiles::resolve(&paths.model_dir, file)
+                .map_err(|e| format!("Vision projector missing or unavailable. {e}"))?;
             args.extend([
                 "--mmproj".into(),
                 projector.display().to_string(),
@@ -311,28 +318,27 @@ fn llama_plan(paths: &AppPaths, preset: &Preset) -> Result<LaunchPlan, String> {
         } else {
             args.push("--no-mmproj".into());
         }
-        if runtime.spec == "dflash2" {
-            let draft = paths.model_dir.join(GLIMMER_DRAFT);
-            if !draft.is_file() {
-                return Err(format!("Glimmer draft missing: {}", draft.display()));
-            }
-            args.extend([
-                "--model-draft".into(),
-                draft.display().to_string(),
-                "--spec-type".into(),
-                "draft-dflash2".into(),
-                "--spec-draft-n-max".into(),
-                "7".into(),
-                "-ngld".into(),
-                "999".into(),
-            ]);
-        }
+    } else if runtime.vision {
+        return Err("Vision requires a llama.cpp model profile with a projector.".into());
     }
-    if fast_mtp {
-        let draft = paths.model_dir.join(fast_mtp_draft());
-        if !draft.is_file() {
-            return Err(format!("FastMTP draft not found: {}", draft.display()));
-        }
+    let Some(binding) = profile.and_then(|p| p.draft.as_ref()) else { return Ok(plan) };
+    if binding.kind == DraftKind::Dflash2 {
+        if runtime.spec != "dflash2" { return Ok(plan) }
+        let draft = profiles::resolve(&paths.model_dir, &binding.file)
+            .map_err(|e| format!("DFlash2 draft missing or unavailable. {e}"))?;
+        args.extend([
+            "--model-draft".into(),
+            draft.display().to_string(),
+            "--spec-type".into(),
+            "draft-dflash2".into(),
+            "--spec-draft-n-max".into(),
+            "7".into(),
+            "-ngld".into(),
+            "999".into(),
+        ]);
+    } else {
+        let draft = profiles::resolve(&paths.model_dir, &binding.file)
+            .map_err(|e| format!("FastMTP draft missing or unavailable. {e}"))?;
         args.extend([
             "--spec-draft-model".into(),
             draft.display().to_string(),
@@ -858,11 +864,15 @@ mod tests {
 
     #[test]
     fn glimmer_bundle_only_exposes_target_and_respects_optional_files() {
+        let profile = profiles::builtin(DraftKind::Dflash2);
+        let target = &profile.file;
+        let draft = &profile.draft.as_ref().unwrap().file;
+        let projector = profile.projector.as_ref().unwrap();
         let dir = std::env::temp_dir().join(format!("glimmer-panel-{}", std::process::id()));
-        std::fs::create_dir_all(dir.join(GLIMMER_MODEL).parent().unwrap()).unwrap();
+        std::fs::create_dir_all(dir.join(target).parent().unwrap()).unwrap();
         let paths = paths_with_model(&dir);
         crate::platform::test_executable(&paths.llama_server);
-        for path in [dir.join(GLIMMER_MODEL), dir.join(GLIMMER_DRAFT), dir.join(GLIMMER_VISION)] {
+        for path in [dir.join(target), dir.join(draft), dir.join(projector)] {
             std::fs::write(path, b"").unwrap();
         }
         let catalog = crate::model_catalog::discover(&dir).unwrap();
@@ -872,16 +882,16 @@ mod tests {
         let plan = build(&paths, &config).unwrap();
         assert!(plan.args.windows(2).any(|p| p == ["--spec-type", "draft-dflash2"]));
         assert!(plan.args.contains(&"--mmproj".into()));
-        std::fs::remove_file(dir.join(GLIMMER_DRAFT)).unwrap();
+        std::fs::remove_file(dir.join(draft)).unwrap();
         assert!(launch(&paths, &config, false).unwrap_err().contains("draft missing"));
         config.runtime.spec = "none".into();
-        std::fs::remove_file(dir.join(GLIMMER_VISION)).unwrap();
+        std::fs::remove_file(dir.join(projector)).unwrap();
         assert!(launch(&paths, &config, false).unwrap_err().contains("projector missing"));
         config.runtime.vision = false;
         let args = build(&paths, &config).unwrap().args;
         assert!(args.contains(&"--no-mmproj".into()));
         assert!(!args.contains(&"--model-draft".into()));
-        config.runtime.model = format!("./{GLIMMER_MODEL}");
+        config.runtime.model = format!("./{target}");
         assert!(build(&paths, &config).is_err());
         std::fs::remove_dir_all(dir).unwrap();
     }
