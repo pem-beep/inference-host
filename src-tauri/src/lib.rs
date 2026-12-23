@@ -1,4 +1,5 @@
 mod command_builder;
+mod desktop;
 mod docker_models;
 mod domain;
 mod editor;
@@ -14,6 +15,7 @@ mod timestamp;
 mod settings;
 mod setup;
 mod strata;
+mod tray;
 
 pub use engines::preview::check_engine;
 
@@ -266,7 +268,10 @@ pub fn run() {
     let runtime = RuntimeSupervisor::with_logging_preference(&paths.data_dir);
     let presets = PresetStore::new(paths.data_dir.clone());
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| desktop::show(app)))
         .plugin(tauri_plugin_dialog::init())
+        .manage(desktop::Desktop::default())
+        .setup(desktop::setup)
         .manage(editor::Editor::default())
         .manage(AppState {
             paths: tokio::sync::RwLock::new(paths),
@@ -297,6 +302,7 @@ pub fn run() {
             start_runtime,
             stop_runtime,
         ])
-        .run(tauri::generate_context!())
-        .expect("failed to run Inference Host");
+        .build(tauri::generate_context!())
+        .expect("failed to build Inference Host")
+        .run(desktop::on_event);
 }
