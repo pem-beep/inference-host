@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import docker from "../examples/engines/docker.json" with { type: "json" };
 import native from "../examples/engines/example.json" with { type: "json" };
+import profiles from "../src/modelProfiles.json" with { type: "json" };
 import schema from "../schema/engine-v1.schema.json" with { type: "json" };
 import { generationDefaults } from "../src/runtimeSettings.ts";
 
@@ -58,10 +59,32 @@ test("engine schema validates native and Docker files and requires a binding for
     cli.kvPoolFlag = "--kv-pool";
   });
 
-  // Use the runner's built-in JSON Schema validator without adding an npm dependency.
+  validate(t, "engine", cases);
+});
+
+test("profile schema accepts the shipped models and rejects ambiguous paths and launch options", t => {
+  const cases = [{ label: "built-ins", valid: true, json: JSON.stringify(profiles) }];
+  for (const [label, valid, profile] of [
+    ["alias", true, { alias: "other", context: 8192 }],
+    ["nested path", true, { file: "folder/My model.GGUF" }],
+    ["parent directory", false, { file: "folder/../a.gguf" }],
+    ["absolute path", false, { projector: "/a.gguf" }],
+    ["drive letter", false, { file: "C:/a.gguf" }],
+    ["wrong type", false, { context: "4k" }],
+    ["unknown binding", false, { draft: { kind: "custom", file: "d.gguf" } }],
+    ["arbitrary arguments", false, { args: ["--help"] }],
+  ]) {
+    const json = JSON.stringify({ version: 1, models: [{ file: "main.gguf", ...profile }] });
+    cases.push({ label, valid, json });
+  }
+  validate(t, "model-profiles", cases);
+});
+
+// Use the runner's built-in JSON Schema validator without adding an npm dependency.
+function validate(t, name, cases) {
   const command = [
     "if ($PSVersionTable.PSVersion -lt [version]'7.4') { exit 77 }",
-    "$schema = Get-Content -Raw -LiteralPath schema/engine-v1.schema.json",
+    "$schema = Get-Content -Raw -LiteralPath schema/" + name + "-v1.schema.json",
     "$cases = [Console]::In.ReadToEnd() | ConvertFrom-Json",
     "$cases | ForEach-Object { Test-Json -Json $_ -Schema $schema -ErrorAction SilentlyContinue } | ConvertTo-Json -Compress",
   ].join("; ");
@@ -73,4 +96,4 @@ test("engine schema validates native and Docker files and requires a binding for
   assert.equal(run.status, 0, run.stderr);
   const results = JSON.parse(run.stdout);
   cases.forEach(({ label, valid }, index) => assert.equal(results[index], valid, label));
-});
+}
