@@ -296,6 +296,7 @@ mod tests {
                 concurrency: 1,
                 kv_type: "int8".into(),
                 kv_capacity: 0,
+                kv_pool: None,
                 context_capacity_gib: None,
                 spec: "dflash2".into(),
                 vision: false,

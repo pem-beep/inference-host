@@ -8,10 +8,23 @@ import {
   needsSetup,
   enginePathKey,
   generationEffortsFor,
+  kvSetting,
   resolveEffort,
   settingsForStatus,
   speculationSetting,
 } from "../src/runtimeSettings.ts";
+
+test("the cache summary distinguishes a shared reservation, token capacity and GiB budget", () => {
+  const describe = (backend, settings) => kvSetting({ backend, ...settings }, previewCapabilities[backend]);
+  assert.equal(describe("Basalt", { kvCapacity: 65536 }).value, "Dynamic");
+  assert.equal(describe("Basalt", { kvPool: 20000 }).value, `${(20000).toLocaleString()} reserved`);
+  assert.equal(describe("Basalt", { kvPool: "full" }).value, "Full reservation");
+  assert.equal(describe("Infernix", { kvCapacity: 131072 }).value, "128K tokens");
+  assert.equal(describe("NInfer", {}).value, "6 GiB");
+  assert.equal(describe("NInfer", { contextCapacityGib: 0 }).value, "Auto");
+  assert.equal(describe("llama.cpp", {}), undefined);
+  assert.equal(describe("Strata", {}), undefined);
+});
 
 test("first-run setup is limited to unconfigured desktop sessions", () => {
   const fresh = { ...panel(), enginePaths: {}, status: { phase: "stopped" }, presets: [] };

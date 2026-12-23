@@ -110,6 +110,18 @@ test("production workspace exposes hosting and storage controls", async () => {
       data: local, runtime: defaultRuntime(local, "Basalt"), dockerNames: null,
     }));
     assert.match(engine, /Engine default.*DFlash2 \+ MTP/s);
+    assert.match(engine, /KV reservation.*Dynamic.*Reserve tokens.*Reserve all/s);
+    assert.doesNotMatch(engine, /Reserved tokens|auto \/ maximize/);
+    const edit = (backend, settings) => renderToStaticMarkup(createElement(EnginePanel, {
+      data: local, runtime: { ...defaultRuntime(local, backend), ...settings }, dockerNames: null,
+    }));
+    const reserved = edit("Basalt", { context: 65536, concurrency: 2, kvPool: 12345 });
+    assert.match(reserved, /Reserved tokens.*type="number"[^>]*max="131072"[^>]*value="12345"/s);
+    assert.match(edit("Basalt", { kvPool: "full" }), /value="full" selected=""/);
+    assert.match(edit("Infernix", { kvCapacity: 90000 }), /KV capacity.*type="number"[^>]*value="90000"/s);
+    assert.match(edit("NInfer", { contextCapacityGib: 11 }), /Context pool.*type="number"[^>]*value="11"/s);
+    assert.doesNotMatch(edit("llama.cpp", {}), /KV capacity|KV reservation/);
+    assert.doesNotMatch(edit("Strata", {}), /KV capacity|KV reservation/);
     assert.doesNotMatch(engine, />OFF</);
     assert.doesNotMatch(engine, /Qwen4-35B-A3B/);
     const { speculationSetting } = await server.ssrLoadModule("/src/runtimeSettings.ts");
@@ -141,7 +153,7 @@ test("production workspace exposes hosting and storage controls", async () => {
     assert.doesNotMatch(models, /NInfer volume|Manage Docker storage|Docker Models/);
     assert.match(models, /Rescan files/);
     assert.match(native, /Inference Host controls/);
-    assert.match(native, /Reference build .*Basalt 0\.10\.0/);
+    assert.match(native, /Reference build .*Basalt 0\.11\.0/);
     assert.doesNotMatch(native, /defaults to DFlash2/);
     const missing = renderToStaticMarkup(createElement(Inventory, {
       tab: "engines", data: { ...data, enginePaths: { INFERNIX_SERVER: { path: "missing.exe", exists: false } } },

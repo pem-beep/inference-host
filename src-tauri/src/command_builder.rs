@@ -549,6 +549,42 @@ mod tests {
     }
 
     #[test]
+    fn kv_reservations_are_optional_and_span_the_requested_slots() {
+        use crate::domain::{BASALT, KvPool};
+        let cli = crate::engines::cli(BASALT).unwrap();
+        let model = Path::new("sample.basalt");
+        let mut p = preset(0, "none");
+        p.runtime.backend = BASALT.into();
+        p.runtime.context = 65536;
+        p.runtime.concurrency = 2;
+        let old = serde_json::to_value(&p).unwrap();
+        assert!(old["runtime"].get("kvPool").is_none());
+        let base = cli.arguments(model, &p).unwrap();
+        assert!(!base.iter().any(|arg| arg == "--kv-pool"));
+        for (pool, value) in [
+            (KvPool::Tokens(12000), "12000"),
+            (KvPool::Tokens(131072), "131072"),
+            (KvPool::Full, "full"),
+        ] {
+            p.runtime.kv_pool = Some(pool);
+            let saved = serde_json::to_value(&p).unwrap();
+            let reloaded: Preset = serde_json::from_value(saved).unwrap();
+            let args = cli.arguments(model, &reloaded).unwrap();
+            assert!(args.starts_with(&base));
+            assert_eq!(&args[base.len()..], ["--kv-pool", value]);
+        }
+        for n in [0, 131073] {
+            p.runtime.kv_pool = Some(KvPool::Tokens(n));
+            assert!(cli.arguments(model, &p).unwrap_err().contains("131072"));
+        }
+        p.runtime.kv_pool = Some(KvPool::Full);
+        assert!(crate::engines::cli(LLAMA_CPP).unwrap().arguments(Path::new("model.gguf"), &p).is_err());
+        let mut malformed = old;
+        malformed["runtime"]["kvPool"] = serde_json::json!("--other");
+        assert!(serde_json::from_value::<Preset>(malformed).is_err());
+    }
+
+    #[test]
     fn optional_defaults_round_trip_without_changing_existing_launches() {
         use crate::domain::BASALT;
         use crate::engines::GenerationToken::*;
@@ -807,6 +843,9 @@ mod tests {
                 assert_eq!(plan.args.contains(&"--lm-head-draft".into()), spec != "none");
             }
         }
+        preset.runtime.kv_capacity = 90000;
+        let args = build(&paths, &preset).unwrap().args;
+        assert!(args.windows(2).any(|pair| pair == ["--kv-capacity", "90000"]));
         preset.runtime.kv_capacity = 32768;
         assert!(build(&paths, &preset).unwrap_err().contains("must be at least"));
         std::fs::remove_file(&paths.infernix_server).unwrap();
@@ -856,6 +895,7 @@ mod tests {
                 concurrency: 1,
                 kv_type: "int8".into(),
                 kv_capacity,
+                kv_pool: None,
                 context_capacity_gib: None,
                 spec: spec.into(),
                 vision: false,

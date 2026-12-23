@@ -22,6 +22,10 @@ The seven sampling controls are temperature, Top K, Top P, Min P and the presenc
 
 ## KV cache and drafting
 
+For [Basalt models with a KV pool](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/running.md#concurrent-requests), **Dynamic** omits `--kv-pool`. **Reserve tokens** passes an exact shared minimum, which can be smaller than a single session. **Reserve all** sends `--kv-pool full` for all requested slots at their full context. A large reservation can reduce memory for experts or prevent startup.
+
+Infernix accepts `--kv-capacity auto` or a token count at least as large as one session. NInfer accepts `--context-capacity auto` or a shared GiB budget. Existing presets without a budget keep 6 GiB. The llama.cpp and Strata bindings expose no separate capacity setting.
+
 - **Basalt** uses INT8. Check that the [pack supports it](https://github.com/jesdga95/basalt/blob/main/docs/models/index.md). The host leaves the numeric `--spec` window and `--drafter` unset. Selection depends on the pack and GPU layout. The host checks v2/v3 section tables for nonempty, in-bounds `dflash2` and `mtp/dense` entries.
 - **Infernix** uses `--spec off` to disable drafting. For MTP, DFlash and DFlash2 the host requests automatic draft length. Older presets can retain VQ2 with a warning. This build's help omits VQ2.
 - **NInfer** uses BF16 or INT8 and requests 3 MTP or 7 DFlash/DFlash2 tokens. Engine default omits `--spec`. Check the model inside the Docker volume.

@@ -27,6 +27,15 @@ export function EnginePanel({
     !cli || tokens.some((token) => cli.args.includes(token));
   const models = data.models[runtime.backend];
   const capability = data.capabilities[runtime.backend];
+  const budget = runtime.backend === "NInfer";
+  const poolLimit = runtime.context * runtime.concurrency;
+
+  function setCount(key: "kvPool" | "kvCapacity" | "contextCapacityGib", raw: string) {
+    const value = Number(raw);
+    if (Number.isInteger(value) && value >= 0 && value <= 0xffffffff) {
+      onRuntimeChange({ ...runtime, [key]: value });
+    }
+  }
 
   const withCurrent = (choices: number[], value: number) =>
     choices.includes(value) ? choices : [...choices, value].sort((a, b) => a - b);
@@ -43,6 +52,7 @@ export function EnginePanel({
     if (model)
       onRuntimeChange({
         ...(model.runtimeDefaults ?? (glimmer ? { ...runtime, spec: "none", vision: false } : runtime)),
+        kvPool: runtime.kvPool,
         model: model.file,
         modelId: model.id,
       });
@@ -64,7 +74,7 @@ export function EnginePanel({
               aria-pressed={runtime.backend === backend}
               title={data.capabilities[backend].summary}
               key={backend}
-              onClick={() => onRuntimeChange(defaultRuntime(data, backend))}
+              onClick={() => { if (runtime.backend !== backend) onRuntimeChange(defaultRuntime(data, backend)); }}
             >
               <strong>{backend}</strong>
 
@@ -214,54 +224,42 @@ export function EnginePanel({
         </Field>
       )}
       <div className="field-grid">
-        <Field label="KV capacity" badge="Restart">
-          <select
-            value={
-              runtime.backend === "NInfer"
-                ? (runtime.contextCapacityGib ?? 6)
-                : (runtime.kvCapacity ?? 0)
-            }
-            disabled={runtime.backend === "Strata" || !!cli}
-            onChange={(event) =>
-              onRuntimeChange({
-                ...runtime,
-                ...(runtime.backend === "NInfer"
-                  ? { contextCapacityGib: Number(event.target.value) }
-                  : { kvCapacity: Number(event.target.value) }),
-              })
-            }
-          >
-            {(runtime.backend === "Strata"
-              ? [0]
-              : runtime.backend === "NInfer"
-                ? [0, 2, 4, 6, 8]
-                : kvCapacities
-            ).map((value) => (
-              <option
-                value={value}
-                key={value}
-                disabled={
-                  runtime.backend === "Infernix" &&
-                  value > 0 &&
-                  value < runtime.context
-                }
-              >
-                {value === 0
-                  ? "auto / maximize"
-                  : runtime.backend === "NInfer"
-                    ? `${value} GiB`
-                    : `${formatTokens(value)} / ${value.toLocaleString()}`}
-              </option>
-            ))}
-          </select>
-          {runtime.backend === "NInfer" && (
-            <small>
-              Shared GPU context budget. The 6 GiB default leaves headroom; auto
-              may use nearly all VRAM. Old token-based capacity settings no
-              longer apply to NInfer.
-            </small>
-          )}
-        </Field>
+        {cli?.kvPoolFlag ? <div className="kv-reservation">
+          <Field label="KV reservation" badge="Shared across slots">
+            <select value={typeof runtime.kvPool === "number" ? "custom" : runtime.kvPool ?? "dynamic"}
+              onChange={event => {
+                const mode = event.target.value;
+                onRuntimeChange({ ...runtime,
+                  kvPool: mode === "custom" ? runtime.context : mode === "full" ? "full" : undefined,
+                });
+              }}>
+              <option value="dynamic">Dynamic</option>
+              <option value="custom">Reserve tokens</option>
+              <option value="full">Reserve all · {poolLimit.toLocaleString()} tokens</option>
+            </select>
+            {runtime.kvPool == null && <small>Grows and shrinks with active conversations.</small>}
+            {runtime.kvPool === "full" && <small>Allocates every slot’s full context at launch. Requires enough free memory.</small>}
+          </Field>
+          {typeof runtime.kvPool === "number" && <Field label="Reserved tokens" badge={`Up to ${poolLimit.toLocaleString()}`}>
+            <input type="number" form="preset-save" required min={1} max={poolLimit} step={1}
+              value={runtime.kvPool || ""} onChange={event => setCount("kvPool", event.target.value)} />
+            {runtime.kvPool < 1 || runtime.kvPool > poolLimit
+              ? <small role="alert">Enter 1 to {poolLimit.toLocaleString()} tokens across all slots.</small>
+              : <small>The pool can grow beyond this reservation.</small>}
+          </Field>}
+        </div> : (runtime.backend === "Infernix" || runtime.backend === "NInfer") &&
+          <Field label={budget ? "Context pool" : "KV capacity"} badge={budget ? "GiB" : "Tokens"}>
+            <input type="number" form="preset-save" min={budget ? 1 : runtime.context} step={1} list="kv-choices"
+              placeholder="Auto" value={(budget ? runtime.contextCapacityGib ?? 6 : runtime.kvCapacity) || ""}
+              onChange={event => setCount(budget ? "contextCapacityGib" : "kvCapacity", event.target.value)} />
+            <datalist id="kv-choices">
+              {(budget ? [2, 4, 6, 8] : kvCapacities.filter(n => n >= runtime.context)).map(n =>
+                <option key={n} value={n} />)}
+            </datalist>
+            <small>{budget
+              ? "Clear for automatic sizing, which can use most of the GPU memory."
+              : `At least ${runtime.context.toLocaleString()} tokens. Clear for automatic sizing.`}</small>
+          </Field>}
         <Field label="Speculation" badge={managed ? "Automatic" : "Restart"}>
           {managed ? <output className="spec-readout">
             <strong>{speculationSetting(runtime, capability, selected)}</strong>

@@ -74,6 +74,13 @@ fn editor_presets_plan_without_launching() {
             normal.args.contains(&target),
             "{id} must pass the model as a single argument"
         );
+        if let Some(flag) = &definition.kv_pool_flag {
+            assert!(!normal.args.contains(flag), "{id} reserved KV by default");
+            let mut selected = preset.clone();
+            selected.runtime.kv_pool = Some(crate::domain::KvPool::Full);
+            let args = command_builder::launch(&paths, &selected, false).unwrap().args;
+            assert_eq!(&args[normal.args.len()..], [flag.as_str(), "full"]);
+        }
         // Opting in to one value must leave all other optional flags out.
         for (flag, token) in &definition.optional_args {
             assert!(!normal.args.contains(flag), "{id} sent {flag} by default");

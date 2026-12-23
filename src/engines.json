@@ -44,6 +44,7 @@
       "specOptions": ["none"], "defaultSpec": "none",
       "cli": {
         "extension": "basalt", "metrics": "basalt", "env": "BASALT_SERVER", "workingDir": "parent",
+        "kvPoolFlag": "--kv-pool",
         "args": [
           "serve", "--model", "{model}", "--alias", "{alias}",
           "--host", "127.0.0.1", "--port", "8080", "--max-context", "{context}",

@@ -33,6 +33,8 @@ pub struct Cli {
     args: Vec<Argument>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     optional_args: Vec<(String, GenerationToken)>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kv_pool_flag: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]

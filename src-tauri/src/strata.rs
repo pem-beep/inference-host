@@ -91,6 +91,7 @@ pub fn discover(dir: &Path) -> Result<Vec<ModelInfo>, String> {
                 concurrency: 1,
                 kv_type: arg(&cfg, "--kv").unwrap_or("int8").into(),
                 kv_capacity: 0,
+                kv_pool: None,
                 context_capacity_gib: None,
                 spec: "mtp4".into(),
                 vision: false,

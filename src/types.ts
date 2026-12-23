@@ -20,6 +20,7 @@ export interface BackendCapability {
     args: string[];
     /** Flag and generation token pairs validated by the Rust registry. */
     optionalArgs?: string[][];
+    kvPoolFlag?: string;
     docker?: { image: string; gpu?: boolean } | null;
   } | null;
   defaultContext?: number | null;
@@ -40,6 +41,8 @@ export interface RuntimeSettings {
   kvType: string;
   /** Shared KV capacity in tokens; 0 = auto. */
   kvCapacity?: number;
+  /** Startup reservation in tokens across slots, independent of the context limit. */
+  kvPool?: number | "full";
   /** NInfer context pool in GiB; 0 selects automatic sizing. */
   contextCapacityGib?: number | null;
   /** Speculative backend: "none" or backend-specific (mtp, dflash, dflash2). */
