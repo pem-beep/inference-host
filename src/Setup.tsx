@@ -115,13 +115,13 @@ export function Setup({ data, initialBackend, onClose, onSaved }: {
     const needs = (key: string) => !(edits[key]?.trim() || data.enginePaths?.[key]?.exists);
     if (backend !== "Strata" && data.modelDirExists === false && !edits.LLM_MODEL_DIR?.trim()) {
       setError(locked("LLM_MODEL_DIR")
-        ? "Set LLM_MODEL_DIR to an existing folder and reopen Inference Host."
+        ? "Set LLM_MODEL_DIR to an existing folder, then quit and relaunch Inference Host."
         : "Choose the folder containing your model files.");
       return;
     }
     const key = enginePathKey(backend, engine);
     if (key && needs(key) && !(backend === "llama.cpp" && !needs("FAST_MTP_SERVER"))) {
-      setError(locked(key) ? `Update ${key} in your environment and reopen Inference Host.`
+      setError(locked(key) ? `Update ${key} in your environment, then quit and relaunch Inference Host.`
         : backend === "Strata" ? "Choose your Strata folder." : "Choose the server executable.");
       return;
     }
@@ -193,10 +193,10 @@ export function Setup({ data, initialBackend, onClose, onSaved }: {
               {pathInput(field)}
             </details>
           : pathInput(field))}
-        {backend === "NInfer" && !data.ninferDocker && <p>Configure <code>ninfer_image</code>, <code>ninfer_volume</code> and <code>ninfer_helper_image</code> in <code>settings.local.toml</code>, then reopen Inference Host.</p>}
+        {backend === "NInfer" && !data.ninferDocker && <p>Configure <code>ninfer_image</code>, <code>ninfer_volume</code> and <code>ninfer_helper_image</code> in <code>settings.local.toml</code>, then quit and relaunch Inference Host.</p>}
         {(engine.cli?.docker || (backend === "NInfer" && data.ninferDocker)) && <p>Docker image <code>{engine.cli?.docker?.image ?? data.ninferDocker?.image}</code></p>}
         {backend === "Strata" && <p>Choose the prepared repository containing your <code>strata-*.json</code> files.</p>}
-        {readOnly && <p role="status">Edit the file selected by <code>LLM_CONTROL_SETTINGS</code> and reopen Inference Host.</p>}
+        {readOnly && <p role="status">Edit the file selected by <code>LLM_CONTROL_SETTINGS</code>, then quit and relaunch Inference Host.</p>}
         {error && <p className="setup-warning" role="alert">{error}</p>}
       </fieldset>
       <div className="runtime-actions preset-dialog-actions">

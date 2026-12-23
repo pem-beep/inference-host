@@ -49,6 +49,8 @@ You can reopen **Local setup** from **Runtime** or **Engines** while the server 
 2. Resolve any launch warnings, then select **Start runtime** and wait for **Ready**.
 3. Select **Test endpoint** to check the model ID. Name the preset and select **Save current**.
 
+With a [system tray](docs/README.md#system-tray), you can close the window and keep serving requests. Launch the app again to reopen it. To restart the host, choose **Quit Inference Host** in the tray first.
+
 ## Connect a client
 
 Open **Runtime → Connect client** and select the served model. Copy a snippet for Pi, Hermes, OpenCode or Continue, or choose **Any agent** for JSON connection details.

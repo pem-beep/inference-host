@@ -56,7 +56,9 @@ npm run check:engines -- ./engines.local
 
 Run the check from a source checkout with Node 24 and Rust installed. It exercises every definition in the folder with disposable models and presets. It never starts the servers. Fix validation errors before opening the panel. Each advertised alternative in `kvTypes` or `specOptions` needs a corresponding `{kv}` or `{spec}` binding.
 
-Use the same shell for these commands. Launch the app from that shell using the [quickstart](README.md#quickstart). For future launches set `LLM_ENGINE_DIR` in the launching environment. No rebuild is needed. In Runtime, select a matching model and inspect the command. Start it, check **Test endpoint**, then verify a generated reply from an external client. Save and reload a preset and check stop and restart. Report any skipped checks. To disable an engine, move its definition out of the folder and reopen the panel.
+Use the same shell for these commands. Launch the app from that shell using the [quickstart](README.md#quickstart). For future launches set `LLM_ENGINE_DIR` in the launching environment. No rebuild is needed. In Runtime, select a matching model and inspect the command. Start it, check **Test endpoint**, then verify a generated reply from an external client. Save and reload a preset and check stop and restart. Report any skipped checks. To disable an engine, move its definition out of the folder and restart the host.
+
+When a [tray icon](docs/README.md#system-tray) is available, closing the window keeps the host running. Choose **Quit Inference Host** in the tray before restarting to load new definitions or environment settings.
 
 ## Add a client recipe
 

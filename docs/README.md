@@ -56,11 +56,21 @@ If you set `CARGO_TARGET_DIR`, run the executable from its `release` subdirector
 
 The desktop app and native engines can run without Docker. NInfer uses a separate container and mounts an existing named volume read-only for inference. Select the Docker context that owns that volume and keep matching local files available for discovery. A separate Docker daemon has its own storage even if a volume has the same name.
 
+## System tray
+
+On Windows and Linux desktops with a compatible tray, closing the window releases the webview. Inference Host keeps supervising the server, and clients can keep sending requests. The tray menu shows the runtime status.
+
+- Choose **Open Inference Host** or launch the app again to restore the window. On Windows you can also click the tray icon. Unsaved changes in the preset editor stay in memory until you quit.
+- Choose **Stop runtime** in the window to unload a model you started.
+- Choose **Quit Inference Host** in the tray to exit the host. This ends supervision without sending a stop request. Quit and relaunch after editing settings by hand, changing engine definitions or switching launch environments.
+
+On Linux, tray mode requires a running StatusNotifier host. If no tray is available at startup, closing the window exits the host.
+
 ## Runtime
 
 Open **Local setup** while the server is stopped to change the shared model folder or configure another engine. **Save paths** updates `settings.local.toml` and rescans immediately. It leaves your presets and client settings in place.
 
-The Windows portable app keeps `settings.local.toml` and the default `data/inference-host` folder beside the executable. The source launchers use the checkout instead. When updating, close the app and replace just the executable and license files. Keep your local settings and data folder.
+The Windows portable app keeps `settings.local.toml` and the default `data/inference-host` folder beside the executable. The source launchers use the checkout instead. When updating, quit the host and replace just the executable and license files. Keep your local settings and data folder.
 
 For manual setup, copy [settings.toml](../settings.toml) to `settings.local.toml` if the local file is missing. Relative paths resolve beside the settings file. Environment variables take precedence and lock the corresponding fields. If `LLM_CONTROL_SETTINGS` selects a file with a different name, edit that file directly. Restart after manual edits.
 
