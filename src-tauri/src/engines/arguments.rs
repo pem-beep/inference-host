@@ -13,7 +13,7 @@ pub(super) enum Argument {
     Literal(String),
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub(super) enum Token {
     #[serde(rename = "{model}")]
     Model,
@@ -71,6 +71,10 @@ impl GenerationToken {
 }
 
 impl Cli {
+    pub(super) fn binds(&self, token: Token) -> bool {
+        self.args.iter().any(|arg| matches!(arg, Argument::Token(t) if *t == token))
+    }
+
     pub(super) fn validate_arguments(&self) -> Result<(), String> {
         for (index, arg) in self.args.iter().enumerate() {
             if let Argument::Literal(value) = arg {
@@ -81,11 +85,7 @@ impl Cli {
                 }
             }
         }
-        if !self
-            .args
-            .iter()
-            .any(|arg| matches!(arg, Argument::Token(Token::Model)))
-        {
+        if !self.binds(Token::Model) {
             return Err("cli.args requires {model}".into());
         }
         let mut flags = self.args.iter().filter_map(|arg| match arg {

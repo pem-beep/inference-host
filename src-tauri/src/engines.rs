@@ -127,12 +127,19 @@ impl Engine {
         {
             return Err("cli.env must be an uppercase variable ending in _SERVER".into());
         }
-        cli.validate_arguments()
+        cli.validate_arguments()?;
+        if self.kv_types.len() > 1 && !cli.binds(Token::Kv) {
+            return Err("Multiple kvTypes require {kv} in cli.args".into());
+        }
+        if self.spec_options.len() > 1 && !cli.binds(Token::Spec) {
+            return Err("Multiple specOptions require {spec} in cli.args".into());
+        }
+        Ok(())
     }
 }
 
 mod arguments;
-use arguments::Argument;
+use arguments::{Argument, Token};
 pub use arguments::GenerationToken;
 #[cfg(test)]
 mod contract;
