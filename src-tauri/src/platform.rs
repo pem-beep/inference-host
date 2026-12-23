@@ -3,6 +3,17 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 use tokio::process::Command;
 
+pub(crate) fn hidden_command(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    #[cfg(windows)]
+    {
+        let mut command = Command::new(program);
+        command.creation_flags(0x08000000);
+        command
+    }
+    #[cfg(not(windows))]
+    Command::new(program)
+}
+
 pub fn valid_executable(path: &Path) -> bool {
     if !path.is_absolute() || !path.is_file() {
         return false;
@@ -115,7 +126,7 @@ impl NativeProcess {
             return false;
         }
         let filter = format!("PID eq {}", self.pid);
-        let Ok(output) = crate::runtime::hidden_command("tasklist")
+        let Ok(output) = hidden_command("tasklist")
             .args(["/fi", &filter, "/fo", "csv", "/nh"])
             .output()
             .await
@@ -129,7 +140,7 @@ impl NativeProcess {
     }
 
     pub async fn stop(&self) -> Result<(), String> {
-        let output = crate::runtime::hidden_command("taskkill")
+        let output = hidden_command("taskkill")
             .args(["/pid", &self.pid.to_string(), "/t", "/f"])
             .output()
             .await
