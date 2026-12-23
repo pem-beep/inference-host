@@ -1,3 +1,4 @@
+import defaults from "./generationDefaults.json" with { type: "json" };
 import type {
   Backend,
   BackendCapability,
@@ -42,17 +43,7 @@ export function speculationSetting(
   return specLabel(spec);
 }
 
-export const generationDefaults: GenerationSettings = {
-  maxTokens: 16384,
-  temperature: 0.7,
-  topK: 20,
-  topP: 0.95,
-  minP: 0,
-  presencePenalty: 0,
-  frequencyPenalty: 0,
-  repeatPenalty: 1,
-  reasoningEffort: "xhigh",
-};
+export const generationDefaults = defaults as GenerationSettings;
 
 // CLI definitions are authoritative. Only the three custom adapters need
 // explicit mappings, matching command_builder.rs and strata.rs.

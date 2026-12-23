@@ -21,8 +21,8 @@ struct LocalFile {
     engine: Engine,
 }
 
-struct Registry {
-    engines: BTreeMap<String, Engine>,
+pub(super) struct Registry {
+    pub(super) engines: BTreeMap<String, Engine>,
     warnings: Vec<String>,
 }
 
@@ -43,7 +43,7 @@ pub fn warnings() -> &'static [String] {
 }
 
 impl Registry {
-    fn builtins() -> Self {
+    pub(super) fn builtins() -> Self {
         let data: Builtins = serde_json::from_str(include_str!("../../../src/engines.json"))
             .expect("Malformed embedded engine registry");
         assert_eq!(data.version, 1);
@@ -97,7 +97,7 @@ impl Registry {
         }
     }
 
-    fn add(&mut self, text: &str) -> Result<(), String> {
+    pub(super) fn parse(&self, text: &str) -> Result<(String, Engine), String> {
         let LocalFile {
             version,
             id,
@@ -115,6 +115,11 @@ impl Registry {
             return Err(format!("Engine {id} already exists. Choose a unique ID"));
         }
         engine.validate(&id)?;
+        Ok((id, engine))
+    }
+
+    fn add(&mut self, text: &str) -> Result<(), String> {
+        let (id, engine) = self.parse(text)?;
         self.engines.insert(id, engine);
         Ok(())
     }
