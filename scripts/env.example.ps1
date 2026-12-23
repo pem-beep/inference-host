@@ -5,3 +5,7 @@
 # $env:CARGO_TARGET_DIR = Join-Path $PSScriptRoot '../src-tauri/target'
 # $env:npm_config_cache = Join-Path $env:LOCALAPPDATA 'npm-cache'
 # $env:Path = "$env:CARGO_HOME\bin;$env:Path"
+
+# Refresh the checkout's inference-host.exe after build.bat succeeds. Pin it
+# once and restart the app to use each new build. The last copy stays in bin/.
+# $UpdateLocalApp = $true
