@@ -123,6 +123,23 @@ mod tests {
     const EXAMPLE: &str = include_str!("../../../examples/engines/example.json");
 
     #[test]
+    fn multiple_choices_require_their_own_launch_token() {
+        for example in [EXAMPLE, include_str!("../../../examples/engines/docker.json")] {
+            for (field, extra, token) in [("kvTypes", "q8_0", "{kv}"), ("specOptions", "mtp", "{spec}")] {
+                let mut registry = Registry::builtins();
+                let mut file: serde_json::Value = serde_json::from_str(example).unwrap();
+                file["engine"][field].as_array_mut().unwrap().push(extra.into());
+                let error = registry.add(&file.to_string()).unwrap_err();
+                for detail in [field, "cli.args", token] {
+                    assert!(error.contains(detail), "{error}");
+                }
+                file["engine"]["cli"]["args"].as_array_mut().unwrap().push(token.into());
+                registry.add(&file.to_string()).unwrap();
+            }
+        }
+    }
+
+    #[test]
     fn reservation_requires_one_distinct_flag() {
         let mut file: serde_json::Value = serde_json::from_str(EXAMPLE).unwrap();
         for flag in ["pool", "--pool 123", "--metrics", "--temp", "--kv={kv}"] {
