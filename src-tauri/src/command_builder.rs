@@ -120,8 +120,8 @@ fn check_shards(file: &str, dir: &Path) -> Result<(), String> {
 }
 
 fn require_server(path: &Path, key: &str) -> Result<(), String> {
-    if !crate::engines::valid_executable(path) {
-        return Err(format!("Choose an existing .exe in Local setup ({key})."));
+    if !crate::platform::valid_executable(path) {
+        return Err(format!("Choose a server executable in Local setup ({key})."));
     }
     Ok(())
 }
@@ -455,7 +455,7 @@ mod tests {
         fs::write(definitions.join("ok.json"), include_str!("../../examples/engines/example.json")).unwrap();
         fs::write(definitions.join("docker.json"), include_str!("../../examples/engines/docker.json")).unwrap();
         fs::write(definitions.join("broken.json"), "{").unwrap();
-        fs::write(dir.join("fake.exe"), "").unwrap();
+        crate::platform::test_executable(dir.join("fake.exe"));
         fs::write(dir.join("my model.GGUF"), "").unwrap();
         let output = Command::new(env::current_exe().unwrap())
             .args(["--exact", "command_builder::tests::local_engine_round_trip"])
@@ -563,7 +563,7 @@ mod tests {
         let mut p = preset(0, "none");
         p.runtime.backend = INFERNIX.into();
         assert!(launch(&paths, &p, false).unwrap_err().contains("infernix_server"));
-        fs::write(&paths.infernix_server, []).unwrap();
+        crate::platform::test_executable(&paths.infernix_server);
         assert!(launch(&paths, &p, false).is_ok());
         p.runtime.concurrency = 0;
         assert!(launch(&paths, &p, false).unwrap_err().contains("slot"));
@@ -579,7 +579,7 @@ mod tests {
         assert!(launch(&paths, &p, false).unwrap_err().contains("llama_server"));
         paths.llama_server = dir.join("wrong.txt");
         fs::write(&paths.llama_server, []).unwrap();
-        assert!(launch(&paths, &p, false).unwrap_err().contains(".exe"));
+        assert!(launch(&paths, &p, false).unwrap_err().contains("executable"));
         paths.llama_server = paths.infernix_server.clone();
         assert!(launch(&paths, &p, false).is_ok());
         fs::remove_file(dir.join(&p.runtime.model)).unwrap();
@@ -593,8 +593,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("split-check-{}", std::process::id()));
         fs::create_dir(&dir).unwrap();
         let paths = paths_with_model(&dir);
-        fs::write(&paths.llama_server, []).unwrap();
-        fs::write(&paths.infernix_server, []).unwrap();
+        crate::platform::test_executable(&paths.llama_server);
+        crate::platform::test_executable(&paths.infernix_server);
         for (backend, ext, kv) in [(LLAMA_CPP, "gguf", "f16"), (INFERNIX, "infernix", "int8")] {
             let mut p = preset(0, "none");
             p.runtime.backend = backend.into();
@@ -627,7 +627,7 @@ mod tests {
         let py = if cfg!(windows) { ".venv/Scripts/python.exe" } else { ".venv/bin/python" };
         let root = &paths.strata_dir;
         fs::create_dir_all(root.join(py).parent().unwrap()).unwrap();
-        fs::write(root.join(py), []).unwrap();
+        crate::platform::test_executable(root.join(py));
         let cfg = serde_json::json!({
             "model_name": p.runtime.model_id,
             "tokenizer": "tokenizer",
@@ -637,7 +637,8 @@ mod tests {
         });
         fs::write(root.join(&p.runtime.model), cfg.to_string()).unwrap();
         fs::create_dir(root.join("pack")).unwrap();
-        for name in ["tokenizer", "engine.exe", "weights.gguf"] {
+        crate::platform::test_executable(root.join("engine.exe"));
+        for name in ["tokenizer", "weights.gguf"] {
             fs::write(root.join(name), []).unwrap();
         }
         assert!(launch(&paths, &p, false).unwrap_err().contains("--mtp"));
@@ -652,7 +653,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("model-rules-{}", std::process::id()));
         std::fs::create_dir(&dir).unwrap();
         let paths = paths_with_model(&dir);
-        std::fs::write(&paths.infernix_server, b"").unwrap();
+        crate::platform::test_executable(&paths.infernix_server);
         let mut p = preset(0, "none");
         std::fs::write(dir.join("first-00002-of-00002.INFERNIX"), b"").unwrap();
         for (backend, file, accepted) in [
@@ -674,7 +675,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("infernix-plan-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let paths = paths_with_model(&dir);
-        std::fs::write(&paths.infernix_server, b"").unwrap();
+        crate::platform::test_executable(&paths.infernix_server);
         let mut preset = preset(65536, "dflash2");
         preset.runtime.backend = INFERNIX.into();
         preset.runtime.context = 65536;
@@ -719,7 +720,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("glimmer-panel-{}", std::process::id()));
         std::fs::create_dir_all(dir.join(GLIMMER_MODEL).parent().unwrap()).unwrap();
         let paths = paths_with_model(&dir);
-        for path in [paths.llama_server.clone(), dir.join(GLIMMER_MODEL), dir.join(GLIMMER_DRAFT), dir.join(GLIMMER_VISION)] {
+        crate::platform::test_executable(&paths.llama_server);
+        for path in [dir.join(GLIMMER_MODEL), dir.join(GLIMMER_DRAFT), dir.join(GLIMMER_VISION)] {
             std::fs::write(path, b"").unwrap();
         }
         let catalog = crate::model_catalog::discover(&dir).unwrap();

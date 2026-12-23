@@ -2,6 +2,7 @@ use crate::domain::{BASALT, INFERNIX, LaunchPlan, NINFER, Preset, STRATA};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use crate::settings::AppPaths;
+use crate::platform::valid_executable;
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -109,7 +110,7 @@ impl Engine {
                 || id == BASALT
             {
                 return Err(
-                    "Docker cannot be combined with a Windows executable or working directory"
+                    "Docker cannot be combined with a native executable or working directory"
                         .into(),
                 );
             }
@@ -178,11 +179,6 @@ pub fn server_plan(paths: &AppPaths, id: &str, model: &Path, preset: &Preset) ->
         Some(docker) => docker.plan(definition, model, preset),
         None => definition.plan(model, preset, &definition.executable(paths, id)?),
     }
-}
-
-pub(crate) fn valid_executable(path: &Path) -> bool {
-    path.is_absolute() && path.is_file()
-        && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe"))
 }
 
 impl Cli {

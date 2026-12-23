@@ -38,6 +38,10 @@ fn destination(explicit: Option<PathBuf>) -> Result<PathBuf, String> {
         }
         return Err("LLM_CONTROL_SETTINGS selects a custom file. Edit that file directly.".into());
     }
+    #[cfg(target_os = "linux")]
+    return crate::settings::linux_config()
+        .ok_or_else(|| "Could not locate the user config directory.".into());
+    #[cfg(not(target_os = "linux"))]
     find_settings_file(LOCAL)
         .or_else(|| find_settings_file("settings.toml"))
         .or_else(|| env::current_exe().ok())
@@ -74,8 +78,8 @@ fn validate(changes: &BTreeMap<String, String>, locked: &[String]) -> Result<(),
         }
         if key.ends_with("_dir") {
             fs::read_dir(path).map_err(|e| format!("Cannot open {key}: {e}"))?;
-        } else if !crate::engines::valid_executable(path) {
-            return Err(format!("Choose an existing .exe file for {key}."));
+        } else if !crate::platform::valid_executable(path) {
+            return Err(format!("Choose an executable file for {key}."));
         }
     }
     Ok(())
@@ -112,6 +116,10 @@ fn edit(text: &str, changes: BTreeMap<String, String>) -> String {
 // Existing installations can point run.bat at the local file exclusively.
 // Seed new local files with the adjacent template so those defaults survive.
 fn persist(path: &Path, changes: BTreeMap<String, String>) -> io::Result<()> {
+    #[cfg(target_os = "linux")]
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
     let temporary = path.with_file_name(format!("settings.local.{}.toml", std::process::id()));
     let mut temp = fs::File::create_new(&temporary)?;
     let result = (|| {
@@ -137,55 +145,56 @@ fn persist(path: &Path, changes: BTreeMap<String, String>) -> io::Result<()> {
     result
 }
 
-pub fn save(mut changes: BTreeMap<String, String>) -> Result<(), String> {
+pub fn save(changes: BTreeMap<String, String>) -> Result<(), String> {
     if changes.is_empty() {
         return Ok(());
     }
     let path = target()?;
     validate(&changes, &locked_keys())?;
-    for value in changes.values_mut() {
-        *value = value.replace('\\', "/");
-    }
+    #[cfg(windows)]
+    let changes = changes
+        .into_iter()
+        .map(|(key, value)| (key, value.replace('\\', "/")))
+        .collect();
     persist(&path, changes).map_err(|e| format!("Could not save {LOCAL}: {e}"))
 }
 
-pub async fn pick(folder: bool) -> Result<Option<String>, String> {
-    let script = r#"$ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Windows.Forms
-[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-if ($env:IH_PICK_KIND -eq 'folder') {
-    $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
-    $dialog.Description = 'Choose an existing folder'
-    $dialog.ShowNewFolderButton = $false
-} else {
-    $dialog = New-Object System.Windows.Forms.OpenFileDialog
-    $dialog.Title = 'Choose an inference server'
-    $dialog.Filter = 'Windows executables (*.exe)|*.exe'
+pub enum Pick {
+    Folder,
+    Server,
+    Model(PathBuf),
 }
-try {
-    if ($dialog.ShowDialog() -eq 'OK') {
-        if ($env:IH_PICK_KIND -eq 'folder') { [Console]::Write($dialog.SelectedPath) }
-        else { [Console]::Write($dialog.FileName) }
-    }
-} finally { $dialog.Dispose() }"#;
-    let root = env::var_os("SystemRoot").ok_or("Path browsing requires Windows.")?;
-    let mut command = tokio::process::Command::new(
-        PathBuf::from(root).join("System32/WindowsPowerShell/v1.0/powershell.exe"),
-    );
-    #[cfg(windows)]
-    command.creation_flags(0x08000000);
-    let output = command
-        .kill_on_drop(true)
-        .args(["-NoProfile", "-STA", "-Command", script])
-        .env("IH_PICK_KIND", if folder { "folder" } else { "file" })
-        .output()
-        .await
-        .map_err(|e| format!("Could not open the picker: {e}"))?;
-    if !output.status.success() {
-        return Err("Could not open the picker. Paste the full path instead.".into());
-    }
-    let path = String::from_utf8(output.stdout).map_err(|e| e.to_string())?;
-    Ok((!path.is_empty()).then_some(path))
+
+pub async fn pick(app: tauri::AppHandle, kind: Pick) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    tokio::task::spawn_blocking(move || {
+        let dialog = app.dialog().file();
+        let chosen = match kind {
+            Pick::Folder => dialog.set_title("Choose a folder").blocking_pick_folder(),
+            Pick::Server => {
+                #[cfg(windows)]
+                let dialog = dialog.add_filter("Windows executables", &["exe"]);
+                dialog
+                    .set_title("Choose an inference server")
+                    .blocking_pick_file()
+            }
+            Pick::Model(dir) => dialog
+                .set_title("Add model to Docker")
+                .set_directory(dir)
+                .add_filter("NInfer models", &["ninfer"])
+                .blocking_pick_file(),
+        };
+        chosen
+            .map(|file| {
+                let path = file.into_path().map_err(|e| e.to_string())?;
+                path.into_os_string()
+                    .into_string()
+                    .map_err(|_| "Choose a Unicode path.".to_string())
+            })
+            .transpose()
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]
@@ -199,10 +208,21 @@ mod tests {
         const CHILD: &str = "IH_TEST_SETUP_ROOT";
         if let Some(root) = env::var_os(CHILD) {
             let dir = PathBuf::from(root);
+            #[cfg(target_os = "linux")]
+            {
+                assert_eq!(
+                    target().unwrap(),
+                    dir.join("config/inference-host/settings.local.toml")
+                );
+                assert_eq!(
+                    crate::settings::load().data_dir,
+                    dir.join("state/inference-host")
+                );
+            }
             let before = crate::settings::load();
             assert!(before.server_path("BASALT_SERVER").is_none());
             let server = dir.join("server.exe");
-            fs::write(&server, b"").unwrap();
+            crate::platform::test_executable(&server);
             fs::write(dir.join("sample.basalt"), b"").unwrap();
             save(BTreeMap::from([
                 ("model_dir".into(), dir.display().to_string()),
@@ -215,18 +235,26 @@ mod tests {
             assert!(crate::engines::configured_paths(&after)["BASALT_SERVER"].exists);
             let models = crate::model_catalog::discover(&after.model_dir).unwrap();
             assert_eq!(models["Basalt"][0].file, "sample.basalt");
-            let saved = fs::read(dir.join(LOCAL)).unwrap();
+            let saved = fs::read(target().unwrap()).unwrap();
             assert!(save(BTreeMap::from([("model_dir".into(), "relative".into())])).is_err());
-            assert_eq!(fs::read(dir.join(LOCAL)).unwrap(), saved);
+            assert_eq!(fs::read(target().unwrap()).unwrap(), saved);
             return;
         }
         let dir = env::temp_dir().join(format!("host-setup-roundtrip-{}", std::process::id()));
         fs::create_dir(&dir).unwrap();
-        let status = std::process::Command::new(env::current_exe().unwrap())
+        let mut command = std::process::Command::new(env::current_exe().unwrap());
+        #[cfg(target_os = "linux")]
+        command
+            .env_remove("LLM_CONTROL_SETTINGS")
+            .env_remove("LLM_CONTROL_DATA_DIR")
+            .env("XDG_CONFIG_HOME", dir.join("config"))
+            .env("XDG_DATA_HOME", dir.join("state"));
+        #[cfg(not(target_os = "linux"))]
+        command.env("LLM_CONTROL_SETTINGS", dir.join(LOCAL));
+        let status = command
             .args(["--exact", "setup::tests::local_setup_round_trip"])
             .current_dir(&dir)
             .env(CHILD, &dir)
-            .env("LLM_CONTROL_SETTINGS", dir.join(LOCAL))
             .env_remove("LLM_MODEL_DIR")
             .env_remove("BASALT_SERVER")
             .env_remove("LLM_ENGINE_DIR")
@@ -268,9 +296,7 @@ mod tests {
         let exe = env::current_exe().unwrap();
         check("model_dir", dir, &[]).unwrap();
         check("strata_dir", dir, &[]).unwrap();
-        if cfg!(windows) {
-            check("basalt_server", exe.to_str().unwrap(), &[]).unwrap();
-        }
+        check("basalt_server", exe.to_str().unwrap(), &[]).unwrap();
         for key in [
             "data_dir",
             "settings",

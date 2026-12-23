@@ -228,7 +228,7 @@ pub async fn add(config: &NinferDocker, source: &str, model_dir: &Path, app: App
         .ok_or("Invalid filename")?;
     validate_name(name)?;
     if !model_dir.is_dir() {
-        return Err("The configured Windows model folder does not exist".into());
+        return Err("The configured model folder does not exist".into());
     }
     let mut args = mutation_args(config)?;
     args.extend([
@@ -239,7 +239,7 @@ pub async fn add(config: &NinferDocker, source: &str, model_dir: &Path, app: App
         ),
         "--mount".into(),
         format!(
-            "type=bind,source={},target=/windows",
+            "type=bind,source={},target=/host-models",
             mount_path(model_dir)?
         ),
         "--entrypoint".into(),
@@ -270,28 +270,6 @@ pub async fn remove(config: &NinferDocker, model: DockerModel, app: AppHandle) -
         model.stamp,
     ]);
     mutate(args, app).await
-}
-
-pub async fn pick(model_dir: &Path) -> Result<Option<String>, String> {
-    let script = r#"Add-Type -AssemblyName System.Windows.Forms
-[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-$dialog = New-Object System.Windows.Forms.OpenFileDialog
-$dialog.Filter = 'NInfer models (*.ninfer)|*.ninfer'
-$dialog.Title = 'Add model to Docker'
-$dialog.InitialDirectory = $env:LLM_PICK_MODEL_DIR
-try { if ($dialog.ShowDialog() -eq 'OK') { [Console]::Write($dialog.FileName) } } finally { $dialog.Dispose() }
-"#;
-    let output = command("powershell.exe")
-        .args(["-NoProfile", "-STA", "-Command", script])
-        .env("LLM_PICK_MODEL_DIR", model_dir)
-        .output()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).to_string());
-    }
-    let path = String::from_utf8(output.stdout).map_err(|e| e.to_string())?;
-    Ok((!path.is_empty()).then_some(path))
 }
 
 #[cfg(test)]

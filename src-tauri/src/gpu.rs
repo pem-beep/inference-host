@@ -14,6 +14,12 @@ pub struct GpuStats {
     power_w: Option<f64>,
 }
 
+#[cfg(target_os = "linux")]
+fn load() -> Option<Nvml> {
+    Nvml::init().ok()
+}
+
+#[cfg(not(target_os = "linux"))]
 fn load() -> Option<Nvml> {
     // Use explicit driver locations instead of searching the working directory.
     let system =

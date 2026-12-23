@@ -98,12 +98,12 @@ export function DockerModels({
         await invoke("docker_model_add", { source });
         setSource("");
         setMessage(
-          "Model added. Windows and Docker copies verified. Select compatible settings in Control and test a response.",
+          "Model added. Local and Docker copies verified. Select compatible settings in Control and test a response.",
         );
       } else {
         await invoke("docker_model_remove", { model: removing });
         setMessage(
-          `Removed ${removing?.name} from Docker. Its Windows original is still available.`,
+          `Removed ${removing?.name} from Docker. Its local original is still available.`,
         );
         setRemoving(null);
       }
@@ -111,7 +111,7 @@ export function DockerModels({
       setError(String(reason));
     } finally {
       off?.();
-      // Refresh even on failure: a Windows copy may have completed before a Docker error.
+      // Refresh even on failure: a local copy may have completed before a Docker error.
       await refresh(false);
       try {
         await onChanged();
@@ -221,7 +221,7 @@ export function DockerModels({
           >
             <strong>Remove {removing.name} from Docker?</strong>
             <p>
-              This deletes {size(removing.size)} from the volume. The Windows
+              This deletes {size(removing.size)} from the volume. The local
               original is kept so you can add it again later.
             </p>
             <button type="button"
@@ -293,7 +293,7 @@ export function DockerModels({
         <p className="storage-note">
           Accepts .ninfer artifacts supported by your installed engine. Hugging
           Face cache blobs must be identified by their original .ninfer
-          filename. GGUF files stay on Windows.
+          filename. GGUF files stay in your model folder.
         </p>
       </div>
     </section>

@@ -1,6 +1,6 @@
 # Adding an inference engine
 
-For a native Windows server that accepts command-line arguments, start with [example.json](../examples/engines/example.json). One local JSON file supplies the engine entry, model file matching, preset grouping, defaults, supported controls and launch arguments. Restart the desktop app to reread local files. No rebuild is needed for those changes.
+For a native server that accepts command-line arguments, start with [example.json](../examples/engines/example.json). One local JSON file supplies the engine entry, model file matching, preset grouping, defaults, supported controls and launch arguments. Restart the desktop app to reread local files. No rebuild is needed for those changes.
 
 See the [compatibility guide](COMPATIBILITY.md) for the evidence behind built-in controls and the checks to run when adding one.
 
@@ -15,10 +15,19 @@ npm.cmd run check:engines -- $env:LLM_ENGINE_DIR
 .\run.bat
 ```
 
+For a [Linux desktop build](README.md#linux-desktop), run the equivalent commands in a shell. Adjust the server path for your installation.
+
+```sh
+export LLM_ENGINE_DIR="$PWD/examples/engines"
+export EXAMPLE_SERVER="$PWD/bin/llama.cpp/llama-server"
+npm run check:engines -- "$LLM_ENGINE_DIR"
+./src-tauri/target/release/llm-control-panel
+```
+
 The environment variables apply to this shell and its children. The validation command checks definitions without starting any server or requiring a GPU or model. A missing executable is reported separately when you select the engine. The browser preview only shows built-ins.
 
 1. For a permanent addition, copy the sample into a dedicated trusted directory, give it a unique filename and set `LLM_ENGINE_DIR` to that directory's absolute path. The panel reads top-level JSON files in filename order. It never searches the model folder for definitions.
-2. Edit `id`, `engine.summary`, capabilities, `cli.env`, `cli.extension` and `cli.args`. Set the named environment variable to your server’s full .exe path or use its lowercase name in `settings.local.toml` (for example `example_server = "bin/server.exe"`). Relative paths resolve beside the settings file. Environment variables win. Review the arguments as carefully as a launch script. A definition can instruct a process to read or write files or listen on the network.
+2. Edit `id`, `engine.summary`, capabilities, `cli.env`, `cli.extension` and `cli.args`. Set the named environment variable to your server’s full executable path or use its lowercase name in `settings.local.toml` (for example `example_server = "bin/server.exe"`). Relative paths resolve beside the settings file. Environment variables win. Review the arguments as carefully as a launch script. A definition can instruct a process to read or write files or listen on the network.
 3. Validate again. Select the engine under Runtime. Check **Engine setup issues** if its entry is missing. Invalid files are skipped individually. IDs are case-insensitively unique and the first definition wins. Built-ins always take precedence.
 4. Use a matching model in the configured model folder. Inspect the command, start the server, verify the alias at `GET http://127.0.0.1:8080/v1/models`, and generate a reply from your preferred OpenAI-compatible client. Save a preset, restart and reload it. A successful dry run alone cannot establish model compatibility.
 5. To disable a definition, move its JSON file out of the configured directory or unset `LLM_ENGINE_DIR` and restart. Existing presets stay on disk. Keep the same case-sensitive ID when restoring a definition.
@@ -49,11 +58,11 @@ Each string is one argument. Use a whole token for each substitution. Rust suppl
 
 ## Test a definition without a server
 
-From the source checkout with Node 24, Rust and the Windows build tools installed, run the first command for the bundled examples or the second for your own folder.
+From the source checkout with Node 24, Rust and the platform build tools installed, run the first command for the bundled examples or the second for your own folder.
 
-```powershell
-npm.cmd run check:engines
-npm.cmd run check:engines -- .\engines.local
+```sh
+npm run check:engines
+npm run check:engines -- ./engines.local
 ```
 
 The check reads every top-level JSON definition, builds a preset with the editor defaults and loads it through the Rust preset store. It discovers an empty model with an uppercase extension and spaces in its path. It prepares launch plans with and without output capture using a placeholder executable or a Docker command. It never starts either process. Temporary files are removed after the check.
@@ -64,12 +73,12 @@ The check reads every top-level JSON definition, builds a preset with the editor
 
 ## Contributor checks
 
-```powershell
-npm.cmd run check
-npm.cmd run check:source
+```sh
+npm run check
+npm run check:source
 ```
 
-The Rust round-trip test loads the example in an isolated child, discovers a dummy model, saves and restores a preset, and checks the argument vector without running the executable. The UI tests reuse that same file. Keep it working when changing the format. Build desktop code changes with `build.bat`.
+The Rust round-trip test loads the example in an isolated child, discovers a dummy model, saves and restores a preset, and checks the argument vector without running the executable. The UI tests reuse that same file. Keep it working when changing the format. Build desktop changes with `build.bat` on Windows or `npm run tauri build -- --no-bundle` on Linux.
 
 ## Scope
 
@@ -79,10 +88,12 @@ Basalt uses the generic launcher. llama.cpp uses registry arguments plus its exi
 
 ## Docker servers
 
-[The Docker example](../examples/engines/docker.json) uses the same template fields. Replace `cli.env` with `cli.docker`, set `image` to a trusted locally installed image and optionally set `gpu` to true for `--gpus all`. Supply the container command in `args` if the image has no server entrypoint. Inside the container, listen on `0.0.0.0:8080`. The panel publishes only on Windows loopback.
+[The Docker example](../examples/engines/docker.json) uses the same template fields. Replace `cli.env` with `cli.docker`, set `image` to a trusted locally installed image and optionally set `gpu` to true for `--gpus all`. Supply the container command in `args` if the image has no server entrypoint. Inside the container, listen on `0.0.0.0:8080`. The host publishes the port only on `127.0.0.1`.
 
 The adapter uses `--pull=never`, mounts the selected file read-only under `/models` and resolves `{model}` to that Linux path. Multi-file bundles need a dedicated adapter. Docker owns the ephemeral container and the supervisor tracks its full ID for logs, reconnection and stop. NInfer uses a [configured named volume](README.md#docker-and-strata) and a separate local Python helper for storage operations.
 
-## Windows and WSL 2
+## Native servers, Docker and WSL 2
 
-Use `cli.env` for Windows executables and `cli.docker` for Linux containers. NInfer uses a Docker adapter and can run with Docker Desktop’s WSL 2 backend. The Docker CLI handles the Linux container. No separate Ubuntu installation is needed for that workflow. Direct launches inside a WSL distribution are outside the current JSON format. See [execution environments](ARCHITECTURE.md#windows-docker-and-wsl-2) for the distinction.
+Use `cli.env` for a native executable on the same operating system as the host. Point it to a Windows `.exe` or a Linux binary with execute permission. If an engine supports both platforms with the same arguments, share the JSON definition and configure the path on each machine.
+
+Use `cli.docker` for a container. On Windows, Docker Desktop can use WSL 2 without a separate Ubuntu installation. The Windows app cannot launch a native Linux binary through `wsl.exe`. See [execution environments](ARCHITECTURE.md#native-processes-docker-and-wsl-2).

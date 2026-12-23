@@ -1,4 +1,4 @@
-![Inference Host — Local inference on Windows](docs/images/banner.png)
+![Inference Host — Local inference on Windows and Linux](docs/images/banner.png)
 
 <p align="center">
   <a href="#quickstart"><strong>Quickstart</strong></a> ·
@@ -10,7 +10,7 @@
 
 **Switch inference engines without changing your client’s endpoint.** Run GGUF models with llama.cpp, switch to Basalt for Qwen4, and save a preset for each model and engine.
 
-Inference Host runs on Windows. It manages one server at a time, with no fixed limit on library size. Your client connects directly to the active engine at `http://127.0.0.1:8080/v1`.
+Inference Host manages one local server at a time on Windows or [Linux (experimental)](docs/README.md#linux-desktop). There’s no fixed limit on library size. Your client connects directly to the active engine at `http://127.0.0.1:8080/v1`.
 
 [![Runtime showing Basalt, Qwen4-35B-A3B and four saved presets](docs/images/runtime.png)](docs/README.md#runtime)
 
@@ -18,25 +18,39 @@ Inference Host runs on Windows. It manages one server at a time, with no fixed l
 
 ## Quickstart
 
-This example uses [llama.cpp for Windows](https://github.com/ggml-org/llama.cpp/releases) and a GGUF model. Docker is optional.
+This example uses [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) and a GGUF model. Download the server build for your operating system. Docker is optional.
 
-### 1. Build the app
+### 1. Build and run
 
-Install Git, Node.js 24 with npm, Rust with the MSVC toolchain, Visual Studio C++ Build Tools and WebView2. Run the following commands in PowerShell.
+Install Git, Node.js 24 with npm, and Rust. Clone the repository, then follow the steps for your desktop.
 
-```powershell
+```sh
 git clone https://github.com/pem-beep/inference-host.git
 cd inference-host
+```
+
+**Windows** · Use the Rust MSVC toolchain, Visual Studio C++ Build Tools and WebView2. Run in PowerShell.
+
+```powershell
 npm.cmd ci
 .\build.bat
+.\run.bat
+```
+
+**Linux (experimental)** · Install the [Linux desktop libraries](docs/README.md#linux-desktop), then run in a terminal.
+
+```sh
+npm ci
+npm run tauri build -- --no-bundle
+./src-tauri/target/release/llm-control-panel
 ```
 
 ### 2. Choose your files
 
-Extract llama.cpp and run `.\run.bat`. In **Local setup**, choose **llama.cpp**.
+In **Local setup**, choose **llama.cpp**.
 
 1. For **Model folder**, choose the folder containing your GGUF file. The host scans only the top level.
-2. For **Server executable**, browse to `llama-server.exe`.
+2. For **Server executable**, choose `llama-server.exe` on Windows or `llama-server` on Linux.
 3. Select **Save paths**. The host saves your choices in `settings.local.toml` and scans the folder.
 
 You can reopen **Local setup** from **Runtime** or **Engines** while the server is stopped.

@@ -11,9 +11,11 @@ External clients -> active engine at 127.0.0.1:8080/v1
 
 React owns the editor and tool screens. Rust discovers models, validates launch plans, manages processes, and updates configured client files when a runtime is ready. See `src-tauri/src/lib.rs` for the command entry points and `src-tauri/src/command_builder.rs` for engine-specific flags.
 
-## Windows, Docker and WSL 2
+## Native processes, Docker and WSL 2
 
-The panel runs on Windows. Native engines run as Windows processes. NInfer runs in a Linux container through the Docker CLI. Docker Desktop can use its WSL 2 backend. Additional JSON definitions can also run local Docker images with a read-only single-file bind mount. The panel manages the container through Docker and reaches it through the published loopback port. This workflow works without a separate Ubuntu distribution or Ubuntu integration.
+[platform.rs](../src-tauri/src/platform.rs) handles executable validation and native process ownership. Windows uses executable paths and process-tree shutdown. Linux checks execute permission and starts each native server in its own process group. Before reconnecting or stopping, it checks the group leader, boot ID and process start time. Native servers should stay in the foreground.
+
+NInfer runs in a Linux container through the Docker CLI. On Windows, Docker Desktop can use its WSL 2 backend. Additional JSON definitions can also run local Docker images with a read-only single-file bind mount. The panel manages the container through Docker and reaches it through the published loopback port. Windows users can run Docker engines without installing a separate Ubuntu distribution.
 
 An independently started server in WSL can be used as an external server if its OpenAI-compatible endpoint is reachable from Windows at `127.0.0.1:8080`. The panel does not currently start or supervise Linux processes directly through `wsl.exe`.
 
