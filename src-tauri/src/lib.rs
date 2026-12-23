@@ -14,6 +14,7 @@ mod settings;
 mod setup;
 mod strata;
 
+pub use engines::preview::check_engine;
 
 use domain::{
     BootstrapData, LaunchPlan, Preset, RuntimeStatus,

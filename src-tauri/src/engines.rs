@@ -144,6 +144,7 @@ pub use arguments::GenerationToken;
 #[cfg(test)]
 mod contract;
 pub(crate) mod docker;
+pub(crate) mod preview;
 mod registry;
 pub use registry::{registry, warnings};
 
