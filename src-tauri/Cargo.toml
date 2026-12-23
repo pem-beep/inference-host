@@ -18,13 +18,15 @@ nvml-wrapper = "0.13"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_yaml_ng = "0.10"
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-single-instance = "~2.4.5"
 tauri-plugin-dialog = "2"
 tokio = { version = "1", features = ["io-util", "net", "process", "sync", "time"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 dirs = "6"
 rustix = { version = "1", features = ["fs", "process"] }
+zbus = "5.9"
 
 [features]
 default = ["custom-protocol"]
