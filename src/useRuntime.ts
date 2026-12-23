@@ -1,5 +1,6 @@
 import { activeBackend, initialHidden, visibleData } from "./ManageEngines";
 import { servedModels } from "./clientConfigs";
+import { tabs, type Tab } from "./tabs";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
   loadBootstrap,
@@ -64,6 +65,7 @@ function useLaunchCheck(preset: Preset | null) {
 }
 
 export function useRuntime() {
+  const [tab, setTab] = useState<Tab>("control");
   const [hidden, setHidden] = useState<string[]>([]);
   const [data, setData] = useState<BootstrapData | null>(null);
   const [runtime, setRuntime] = useState<RuntimeSettings | null>(null);
@@ -122,6 +124,7 @@ export function useRuntime() {
         const visible = visibleData(panel.data, preference, activeBackend(currentStatus));
         const restored = settingsForStatus(visible, currentStatus, session?.draft);
         if (session) editor.current = { epoch: session.epoch, revision: 0 };
+        if (session?.draft && Object.hasOwn(tabs, session.draft.tab)) setTab(session.draft.tab);
         setHidden(preference);
         setData(panel.data);
         setStatus(currentStatus);
@@ -153,12 +156,12 @@ export function useRuntime() {
   const remember = useEffectEvent((preset: Preset) => {
     const current = editor.current;
     if (!current) return;
-    void rememberEditor(current.epoch, ++current.revision, { preset, startedAt: status.startedAt })
+    void rememberEditor(current.epoch, ++current.revision, { tab, preset, startedAt: status.startedAt })
       .catch(() => { /* Keep the previous valid draft during incomplete numeric edits. */ });
   });
   useEffect(() => {
     if (runtime) remember({ schemaVersion: 1, name: presetName, runtime, generation });
-  }, [runtime, generation, presetName]);
+  }, [runtime, generation, presetName, tab]);
 
   const draft = useMemo<Preset | null>(() => runtime && data ? ({
     schemaVersion: 1,
@@ -304,6 +307,8 @@ export function useRuntime() {
   };
 
   return {
+    tab,
+    setTab,
     data,
     reloadSetup,
     hidden,

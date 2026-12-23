@@ -89,6 +89,7 @@ export interface Preset {
 }
 
 export interface EditorDraft {
+  tab: import("./tabs").Tab;
   preset: Preset;
   /** Identifies the running session at the time of the edit. */
   startedAt: string | null;
