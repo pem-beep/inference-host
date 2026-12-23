@@ -1,5 +1,12 @@
 export type Backend = string;
 
+export type EngineControlValue = number | string | boolean;
+export type EngineControl = { id: string; label: string; flag: string } & (
+  | { type: "integer" | "number"; min?: number; max?: number; default?: number }
+  | { type: "choice"; options: string[]; default?: string }
+  | { type: "boolean"; default?: boolean }
+);
+
 export interface ModelInfo {
   sizeBytes?: number | null;
   file: string;
@@ -22,6 +29,7 @@ export interface BackendCapability {
     /** Flag and generation token pairs validated by the Rust registry. */
     optionalArgs?: string[][];
     kvPoolFlag?: string;
+    controls?: EngineControl[];
     docker?: { image: string; gpu?: boolean } | null;
   } | null;
   defaultContext?: number | null;
@@ -54,6 +62,8 @@ export interface RuntimeSettings {
   embeddingHost?: boolean;
   /** Only explicitly selected optional arguments are added to the launch. */
   generationOverrides?: GenerationToken[];
+  /** Explicit values for this engine only. An absent key never emits a flag. */
+  controls?: Record<string, EngineControlValue>;
 }
 
 export type GenerationToken = `{${keyof GenerationSettings}}`;
