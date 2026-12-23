@@ -58,13 +58,13 @@ The desktop app and native engines can run without Docker. NInfer uses a separat
 
 ## System tray
 
-On Windows and Linux desktops with a compatible tray, closing the window releases the webview. Inference Host keeps supervising the server, and clients can keep sending requests. The tray menu shows the runtime status.
+**Minimize** keeps the window on the taskbar. Inference Host keeps supervising the server, and clients can keep sending requests. On Windows the host releases WebView2 while minimized and recreates it when you restore the window.
 
-- Choose **Open Inference Host** or launch the app again to restore the window. On Windows you can also click the tray icon. Unsaved changes in the preset editor stay in memory until you quit.
+- Restore the window from the taskbar or launch the app again. If you have a tray icon, its menu shows the runtime status and lets you choose **Open Inference Host**. Unsaved changes in the preset editor stay in memory until you quit.
 - Choose **Stop runtime** in the window to unload a model you started.
-- Choose **Quit Inference Host** in the tray to exit the host. This ends supervision without sending a stop request. Quit and relaunch after editing settings by hand, changing engine definitions or switching launch environments.
+- Click **X** or choose **Quit Inference Host** in the tray to exit the host. This ends supervision without sending a stop request. Quit and relaunch after editing settings by hand, changing engine definitions or switching launch environments.
 
-On Linux, tray mode requires a running StatusNotifier host. If no tray is available at startup, closing the window exits the host.
+On Linux, the tray icon requires a running StatusNotifier host. The window minimizes normally with or without the icon.
 
 ## Runtime
 

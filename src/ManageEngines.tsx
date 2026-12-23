@@ -101,7 +101,7 @@ export function EnginePicker({ all, visible, active, installed, onInstalled, can
         <button className="preset-close" type="button" aria-label="Close" disabled={busy} onClick={onClose}>×</button>
       </div>
       {removing ? <>
-        <p>This removes the imported definition for <strong>{removing}</strong>. Your presets, server and model files stay in place. Quit and relaunch to apply the change. If you have a tray icon, choose <strong>Quit Inference Host</strong> there.</p>
+        <p>This removes the imported definition for <strong>{removing}</strong>. Your presets, server and model files stay in place. Close and relaunch Inference Host to apply the change.</p>
         {error && <p role="alert">{error}</p>}
         <div className="preset-dialog-actions">
           <button type="button" className="manage-engines" disabled={busy} onClick={() => setRemoving(undefined)}>Cancel</button>

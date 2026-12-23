@@ -49,7 +49,7 @@ You can reopen **Local setup** from **Runtime** or **Engines** while the server 
 2. Resolve any launch warnings, then select **Start runtime** and wait for **Ready**.
 3. Select **Test endpoint** to check the model ID. Name the preset and select **Save current**.
 
-With a [system tray](docs/README.md#system-tray), you can close the window and keep serving requests. Launch the app again to reopen it. To restart the host, choose **Quit Inference Host** in the tray first.
+**Minimize** keeps Inference Host on the taskbar and the server running. On Windows it also [releases the webview](docs/README.md#system-tray). **X** exits Inference Host. To unload the model, choose **Stop runtime** first.
 
 ## Connect a client
 
