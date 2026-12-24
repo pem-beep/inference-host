@@ -5,12 +5,22 @@
       "defaultConcurrency": 2,
       "summary": "Docker / .ninfer",
       "kvTypes": ["int8", "bf16"], "defaultKvType": "int8",
-      "specOptions": ["none", "mtp", "dflash", "dflash2"], "defaultSpec": "dflash2"
+      "specOptions": ["none", "mtp", "dflash", "dflash2"], "defaultSpec": "dflash2",
+      "adapterArgs": [
+        ["--max-tokens", "{maxTokens}"], ["--temperature", "{temperature}"],
+        ["--top-k", "{topK}"], ["--top-p", "{topP}"], ["--min-p", "{minP}"],
+        ["--presence-penalty", "{presencePenalty}"], ["--frequency-penalty", "{frequencyPenalty}"]
+      ]
     },
     "Infernix": {
       "summary": "Native / .infernix + .ninfer",
       "kvTypes": ["int8", "bf16", "fp8", "nvfp4", "k8v4", "vq2", "k4v2"], "defaultKvType": "int8",
-      "specOptions": ["none", "mtp", "dflash", "dflash2"], "defaultSpec": "none"
+      "specOptions": ["none", "mtp", "dflash", "dflash2"], "defaultSpec": "none",
+      "adapterArgs": [
+        ["--default-max-tokens", "{maxTokens}"], ["--temperature", "{temperature}"],
+        ["--top-k", "{topK}"], ["--top-p", "{topP}"], ["--min-p", "{minP}"],
+        ["--presence-penalty", "{presencePenalty}"], ["--frequency-penalty", "{frequencyPenalty}"]
+      ]
     },
     "llama.cpp": {
       "summary": "Native / GGUF",
@@ -35,7 +45,12 @@
       "generationEfforts": ["none", "low", "medium", "high"],
       "summary": "Native / RAM + GPU",
       "kvTypes": ["int8", "fp16", "q4_0", "k8v4"], "defaultKvType": "int8",
-      "specOptions": ["mtp4"], "defaultSpec": "mtp4"
+      "specOptions": ["mtp4"], "defaultSpec": "mtp4",
+      "samplingConfig": {
+        "temperature": "temperature", "topK": "top_k", "topP": "top_p", "minP": "min_p",
+        "presencePenalty": "presence_penalty", "frequencyPenalty": "frequency_penalty",
+        "repeatPenalty": "repetition_penalty"
+      }
     },
     "Basalt": {
       "generationEfforts": ["none", "low", "high", "xhigh"],

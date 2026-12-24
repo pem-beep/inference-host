@@ -55,7 +55,7 @@ pub enum GenerationToken {
 }
 
 impl GenerationToken {
-    fn render(self, g: &crate::domain::GenerationSettings) -> String {
+    pub(crate) fn render(self, g: &crate::domain::GenerationSettings) -> String {
         match self {
             Self::MaxTokens => g.max_tokens.to_string(),
             Self::Temperature => g.temperature.to_string(),

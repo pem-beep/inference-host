@@ -11,6 +11,11 @@ pub struct Engine {
     pub(crate) default_context: Option<std::num::NonZeroU32>,
     pub(crate) default_concurrency: Option<std::num::NonZeroU16>,
     generation_efforts: Option<Vec<String>>,
+    // Built-in adapters expose the same bindings they actually send.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) adapter_args: Option<Vec<(String, GenerationToken)>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) sampling_config: Option<std::collections::BTreeMap<String, String>>,
     // Accept older v1 definitions without exposing retired fields to the UI.
     #[serde(rename = "benchmarkEfforts", skip_serializing)]
     _legacy_efforts: Option<serde::de::IgnoredAny>,
@@ -92,6 +97,11 @@ impl Engine {
                     "{name} must contain unique, nonempty values including {default:?}"
                 ));
             }
+        }
+        if self.adapter_args.is_some() != matches!(id, NINFER | INFERNIX)
+            || self.sampling_config.is_some() != (id == STRATA)
+        {
+            return Err("adapterArgs and samplingConfig are reserved for built-in adapters".into());
         }
         if matches!(id, NINFER | INFERNIX | STRATA) {
             return if self.cli.is_none() {
@@ -228,6 +238,21 @@ impl Cli {
 #[cfg(test)]
 mod compatibility {
     use super::Engine;
+
+    #[test]
+    fn local_definitions_cannot_claim_adapter_bindings() {
+        let file: serde_json::Value =
+            serde_json::from_str(include_str!("../../examples/engines/example.json")).unwrap();
+        for (key, value) in [
+            ("adapterArgs", serde_json::json!([["--temp", "{temperature}"]])),
+            ("samplingConfig", serde_json::json!({"temperature": "temperature"})),
+        ] {
+            let mut definition = file["engine"].clone();
+            definition[key] = value;
+            let engine: Engine = serde_json::from_value(definition).unwrap();
+            assert!(engine.validate("Example").unwrap_err().contains("reserved"));
+        }
+    }
 
     #[test]
     fn legacy_efforts_do_not_change_generation_or_reach_the_ui() {

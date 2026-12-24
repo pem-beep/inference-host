@@ -50,20 +50,16 @@ export function speculationSetting(
 
 export const generationDefaults = defaults as GenerationSettings;
 
-// CLI definitions are authoritative. Only the three custom adapters need
-// explicit mappings, matching command_builder.rs and strata.rs.
+// Read the same bindings the Rust planner and configuration writer use.
 export function generationBinding(
   runtime: RuntimeSettings, cap: BackendCapability, field: keyof GenerationSettings, piConfigured = false,
 ) {
   const token: GenerationToken = `{${field}}`;
   const optional = cap.cli?.optionalArgs?.find(([, value]) => value === token)?.[0];
   const enabled = !!optional && !!runtime.generationOverrides?.includes(token);
-  const sampling = field !== "maxTokens" && field !== "reasoningEffort";
-  const id = runtime.backend;
-  const launch = cap.cli ? cap.cli.args.includes(token) || enabled
-    : (id === "Infernix" || id === "NInfer") && field !== "repeatPenalty" && field !== "reasoningEffort";
+  const launch = enabled || cap.cli?.args.includes(token) || cap.adapterArgs?.some(([, value]) => value === token);
   const destination = launch ? "Server"
-    : id === "Strata" && sampling ? "Config"
+    : cap.samplingConfig?.[field] ? "Config"
     : field === "maxTokens" ? "Client limit"
     : field === "temperature" && piConfigured ? "Pi config" : "Saved only";
   return { token, optional, enabled, destination };
