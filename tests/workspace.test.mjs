@@ -51,6 +51,14 @@ test("custom controls are reviewable at import and editable in Runtime without b
     assert.match(edited, /aria-label="Reset Scale"/);
     assert.match(edit({ mode: "obsolete", legacy: 0 }), /obsolete.*no longer supported.*Remove legacy/s);
     assert.match(edit({ threads: 97 }), /97.*no longer supported/);
+    const outdated = Object.freeze({ ...runtime, kvPool: 4096, kvType: "old-kv", spec: "old-spec" });
+    const repair = renderToStaticMarkup(createElement(EnginePanel, {
+      data, runtime: outdated, dockerNames: null,
+    }));
+    assert.match(repair, /old-kv · Unsupported/);
+    assert.match(repair, /Remove reservation/);
+    assert.match(repair, /old-spec · Unsupported/);
+    assert.doesNotMatch(fresh, /Unsupported|Remove reservation/);
   } finally {
     await server.close();
   }

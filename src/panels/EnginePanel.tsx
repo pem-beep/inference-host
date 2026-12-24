@@ -47,6 +47,8 @@ export function EnginePanel({
   const dflash = llama && !fastChanged && (selected?.acceleration === "DFlash2" || runtime.spec === "dflash2");
   const managed = !dflash && !uses("{spec}");
   const specOptions = dflash ? ["none", "dflash2"] : capability.specOptions;
+  const staleKv = !capability.kvTypes.includes(runtime.kvType);
+  const staleSpec = !llama && !!runtime.spec && !specOptions.includes(runtime.spec);
 
   const selectModel = (file: string) => {
     const model = models.find((item) => item.file === file);
@@ -202,17 +204,19 @@ export function EnginePanel({
       <Field label="KV cache precision" badge="Restart">
         <select
           value={runtime.kvType}
-          disabled={!uses("{kv}")}
+          disabled={!uses("{kv}") && !staleKv}
           onChange={(event) =>
             onRuntimeChange({ ...runtime, kvType: event.target.value })
           }
         >
+          {staleKv && <option value={runtime.kvType} disabled>{runtime.kvType} · Unsupported</option>}
           {capability.kvTypes.map((value) => (
             <option value={value} key={value}>
               {value.toUpperCase()}
             </option>
           ))}
         </select>
+        {staleKv && <small role="alert">Choose a supported KV cache precision.</small>}
         {runtime.backend === "Infernix" && runtime.kvType === "vq2" && <small role="status">{vq2Warning}</small>}
       </Field>
       {runtime.backend === "Infernix" && (
@@ -260,7 +264,14 @@ export function EnginePanel({
               ? <small role="alert">Enter 1 to {poolLimit.toLocaleString()} tokens across all slots.</small>
               : <small>The pool can grow beyond this reservation.</small>}
           </Field>}
-        </div> : (runtime.backend === "Infernix" || runtime.backend === "NInfer") &&
+        </div> : cli && runtime.kvPool != null ? (
+          <div className="field">
+            <span>KV reservation</span>
+            <small role="alert">This engine no longer supports the saved reservation ({runtime.kvPool}).</small>
+            <button type="button" className="generation-reset"
+              onClick={() => onRuntimeChange({ ...runtime, kvPool: undefined })}>Remove reservation</button>
+          </div>
+        ) : (runtime.backend === "Infernix" || runtime.backend === "NInfer") &&
           <Field label={budget ? "Context pool" : "KV capacity"} badge={budget ? "GiB" : "Tokens"}>
             <input type="number" form="preset-save" min={budget ? 1 : runtime.context} step={1} list="kv-choices"
               placeholder="Auto" value={(budget ? runtime.contextCapacityGib ?? 6 : runtime.kvCapacity) || ""}
@@ -274,7 +285,7 @@ export function EnginePanel({
               : `At least ${runtime.context.toLocaleString()} tokens. Clear for automatic sizing.`}</small>
           </Field>}
         <Field label="Speculation" badge={managed ? "Automatic" : "Restart"}>
-          {managed ? <output className="spec-readout">
+          {managed && !staleSpec ? <output className="spec-readout">
             <strong>{speculationSetting(runtime, capability, selected)}</strong>
             {runtime.backend === "Basalt" && selected?.acceleration &&
               <small>In pack · {selected.acceleration}</small>}
@@ -284,12 +295,14 @@ export function EnginePanel({
               onRuntimeChange({ ...runtime, spec: event.target.value })
             }
           >
+            {staleSpec && <option value={runtime.spec} disabled>{runtime.spec} · Unsupported</option>}
             {specOptions.map((value) => (
               <option value={value} key={value} disabled={dflash && value === "dflash2" && !selected?.draftPresent}>
                 {speculationSetting({ ...runtime, spec: value }, capability, selected)}
               </option>
             ))}
           </select>}
+          {staleSpec && <small role="alert">Choose a supported speculation setting.</small>}
           {llama && !fastChanged && selected?.draftPresent === false &&
             <small>{selected.acceleration === "FastMTP" ? "FastMTP draft required." : "DFlash2 draft missing."} Check the profile and rescan files.</small>}
           {dflash && selected?.draftPresent === undefined && <small>DFlash2 requires a matching model profile.</small>}
