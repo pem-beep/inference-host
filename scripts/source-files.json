@@ -81,6 +81,7 @@
   "src-tauri/src/platform/windows.rs",
   "src-tauri/src/preset_store.rs",
   "src-tauri/src/runtime.rs",
+  "src-tauri/src/runtime/endpoint.rs",
   "src-tauri/src/runtime/logs.rs",
   "src-tauri/src/runtime/ownership.rs",
   "src-tauri/src/runtime/process.rs",

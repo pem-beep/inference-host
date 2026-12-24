@@ -183,6 +183,11 @@ pub fn configured_paths(paths: &crate::settings::AppPaths) -> std::collections::
     result
 }
 
+pub fn sets_model_id(id: &str) -> bool {
+    matches!(id, INFERNIX | NINFER | STRATA)
+        || cli(id).is_ok_and(|definition| definition.binds(Token::Alias))
+}
+
 pub fn cli(id: &str) -> Result<&'static Cli, String> {
     registry()
         .get(id)

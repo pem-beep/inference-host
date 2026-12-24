@@ -1,5 +1,6 @@
 //! Lifecycle of the single supervised server. Every background task carries
 //! its launch generation so a late result cannot replace a newer session.
+mod endpoint;
 mod logs;
 mod ownership;
 mod process;
@@ -11,7 +12,10 @@ use std::{
     time::{Duration, SystemTime},
 };
 use tauri::{AppHandle, Emitter};
-use tokio::{net::TcpStream, sync::Mutex, time::sleep};
+use tokio::{
+    sync::Mutex,
+    time::{Instant, sleep_until, timeout_at},
+};
 
 use crate::{
     command_builder,
@@ -22,7 +26,7 @@ use crate::{
 use logs::LogBuffer;
 use ownership::{SavedOwner, SavedRuntime, remove_saved, write_saved};
 
-const READY_ATTEMPTS: usize = 480;
+const READY_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// Current time as ISO-8601 UTC (second precision).
 fn now_iso() -> String {
@@ -100,7 +104,7 @@ impl RuntimeSupervisor {
         app: AppHandle,
     ) -> Result<RuntimeStatus, String> {
         let refresh = self.refresh_gate.lock().await;
-        if TcpStream::connect("127.0.0.1:8080").await.is_ok() {
+        if reconnect::port_ready().await {
             return Err(
                 "Port 8080 is already in use. Stop the existing local server first.".into(),
             );
@@ -201,10 +205,13 @@ impl RuntimeSupervisor {
             StartKind::New => "Runtime is ready on http://127.0.0.1:8080/v1",
             StartKind::Reconnected => "Reconnected runtime is ready on http://127.0.0.1:8080/v1",
         };
-        if let Err(error) = self.wait_until_ready(generation).await {
-            self.fail(generation, app, error.clone()).await;
-            return Err(error);
-        }
+        let ready = match self.wait_until_ready(generation, preset).await {
+            Ok(ready) => ready,
+            Err(error) => {
+                self.fail(generation, app, error.clone()).await;
+                return Err(error);
+            }
+        };
 
         if !self
             .set_status(
@@ -227,6 +234,14 @@ impl RuntimeSupervisor {
             self.push_log(app, "Runtime is ready".into()).await;
         }
 
+        if ready == endpoint::Ready::ServerAssigned {
+            self.push_log(
+                app,
+                "Server uses its own model ID. Skipped client updates.".into(),
+            )
+            .await;
+            return Ok(());
+        }
         for target in model_targets::targets(paths) {
             if let Err(error) = target.write(preset) {
                 self.push_log(
@@ -308,8 +323,14 @@ impl RuntimeSupervisor {
         self.emit_status(app).await;
     }
 
-    async fn wait_until_ready(&self, generation: u64) -> Result<(), String> {
-        for _ in 0..READY_ATTEMPTS {
+    async fn wait_until_ready(
+        &self,
+        generation: u64,
+        preset: &Preset,
+    ) -> Result<endpoint::Ready, String> {
+        let deadline = Instant::now() + READY_TIMEOUT;
+        let mut reason = "waiting for /v1/models";
+        while Instant::now() < deadline {
             {
                 let inner = self.inner.lock().await;
                 if inner.generation != generation || inner.status.phase == "stopping" {
@@ -319,12 +340,15 @@ impl RuntimeSupervisor {
                     return Err(inner.status.message.clone());
                 }
             }
-            if TcpStream::connect("127.0.0.1:8080").await.is_ok() {
-                return Ok(());
+            let probe = endpoint::check(&preset.runtime.backend, &preset.runtime.model_id);
+            match timeout_at(deadline, probe).await {
+                Ok(Ok(ready)) => return Ok(ready),
+                Ok(Err(message)) => reason = message,
+                Err(_) => break,
             }
-            sleep(Duration::from_millis(250)).await;
+            sleep_until(deadline.min(Instant::now() + Duration::from_millis(250))).await;
         }
-        Err("The runtime did not open port 8080 within 120 seconds".into())
+        Err(format!("Runtime timed out after 120 seconds: {reason}."))
     }
 
     async fn fail(&self, generation: u64, app: &AppHandle, message: String) {

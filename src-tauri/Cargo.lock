@@ -1768,6 +1768,7 @@ version = "0.2.0"
 dependencies = [
  "dirs",
  "nvml-wrapper",
+ "reqwest",
  "rustix",
  "serde",
  "serde_json",
