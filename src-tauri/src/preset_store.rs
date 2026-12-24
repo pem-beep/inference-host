@@ -37,11 +37,54 @@ impl PresetStore {
             return Err("Preset name is required".into());
         }
         let mut presets = self.load()?;
-        presets.retain(|item| item.name != preset.name || item.runtime.backend != preset.runtime.backend);
+        presets.retain(|item| {
+            item.name != preset.name || item.runtime.backend != preset.runtime.backend
+        });
         presets.push(preset);
         presets.sort_by(|left, right| left.name.cmp(&right.name));
         self.write(&presets)?;
         Ok(presets)
+    }
+
+    /// Offline import is append-only. Validate the existing list, but keep its
+    /// original JSON so even fields from a newer host survive this operation.
+    pub fn add(&self, preset: &Preset) -> Result<(), String> {
+        let dir = self.path.parent().ok_or("Missing data folder")?;
+        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        let lock = fs::OpenOptions::new()
+            .create(true)
+            .read(true)
+            .write(true)
+            .truncate(false)
+            .open(dir.join("presets.lock"))
+            .map_err(|e| e.to_string())?;
+        lock.try_lock()
+            .map_err(|e| format!("Cannot lock presets: {e}"))?;
+        let content = match fs::read_to_string(&self.path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => "[]".into(),
+            Err(e) => return Err(e.to_string()),
+        };
+        let existing: Vec<Preset> = serde_json::from_str(&content)
+            .map_err(|e| format!("Invalid {}: {e}", self.path.display()))?;
+        if existing
+            .iter()
+            .any(|p| p.name == preset.name && p.runtime.backend == preset.runtime.backend)
+        {
+            return Err("Preset already exists. Choose another name.".into());
+        }
+        let head = content
+            .trim_end()
+            .strip_suffix(']')
+            .ok_or("Expected a preset list")?
+            .trim_end();
+        let separator = if existing.is_empty() { "" } else { "," };
+        let entry = serde_json::to_string_pretty(preset).map_err(|e| e.to_string())?;
+        crate::atomic_file::replace(
+            &self.path,
+            format!("{head}{separator}\n{entry}\n]").as_bytes(),
+        )
+        .map_err(|e| format!("Could not save {}: {e}", self.path.display()))
     }
 
     pub fn delete(&self, backend: &str, name: &str) -> Result<Vec<Preset>, String> {
