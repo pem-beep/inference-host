@@ -34,7 +34,7 @@ impl RuntimeSupervisor {
                 let generation = {
                     let mut inner = self.inner.lock().await;
                     inner.generation = inner.generation.wrapping_add(1);
-                    inner.status = status_for_reconnect(&saved, ready);
+                    inner.status = status_for_reconnect(&saved, ready, inner.generation);
                     inner.owned = Some(saved.owner.clone());
                     inner.generation
                 };
@@ -89,6 +89,7 @@ impl RuntimeSupervisor {
             {
                 let mut inner = self.inner.lock().await;
                 inner.status = RuntimeStatus {
+                    launch_id: None,
                     phase: "connected".into(),
                     backend: None,
                     model,
@@ -137,8 +138,9 @@ impl RuntimeSupervisor {
     }
 }
 
-fn status_for_reconnect(saved: &SavedRuntime, ready: bool) -> RuntimeStatus {
+fn status_for_reconnect(saved: &SavedRuntime, ready: bool, generation: u64) -> RuntimeStatus {
     RuntimeStatus {
+        launch_id: Some(generation),
         phase: if ready { "ready" } else { "starting" }.into(),
         backend: Some(saved.preset.runtime.backend.clone()),
         model: Some(saved.preset.runtime.model.clone()),

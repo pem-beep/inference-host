@@ -185,12 +185,11 @@ export function settingsForStatus(
   name?: string;
 } {
   if (editor) {
-    const { backend, model, modelId } = editor.preset.runtime;
+    const { backend, model } = editor.preset.runtime;
     const available = Object.hasOwn(data.capabilities, backend) &&
       data.models[backend]?.some(file => file.file === model);
-    const active = status.preset?.runtime;
-    const sameSession = status.phase === "ready" && status.startedAt && status.startedAt === editor.startedAt &&
-      active?.backend === backend && active.model === model && active.modelId === modelId;
+    // The next launch can use a different model from the one currently running.
+    const sameSession = status.launchId != null && status.launchId === editor.launchId;
     // The draft only seeds the editor. A new launch or external server takes precedence.
     if (available && (status.phase === "stopped" || sameSession)) return editor.preset;
   }

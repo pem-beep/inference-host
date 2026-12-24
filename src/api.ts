@@ -63,6 +63,7 @@ const previewData: BootstrapData = {
   presets: [],
   modelDir: "models",
   status: {
+    launchId: null,
     phase: "stopped",
     backend: null,
     model: null,

@@ -9,6 +9,7 @@ import { useRuntimeEvents } from "./useRuntimeEvents";
 import type { Backend, BootstrapData, Preset, RuntimeStatus } from "./types";
 
 const initialStatus: RuntimeStatus = {
+  launchId: null,
   phase: "stopped",
   backend: null,
   model: null,
@@ -25,7 +26,7 @@ export function useRuntime() {
   const [pendingActions, setPendingActions] = useState(0);
   const [presetBusy, setPresetBusy] = useState(false);
 
-  const { draft, preset, restore, apply, ...editor } = usePresetEditor(data, status.startedAt);
+  const { draft, preset, restore, apply, ...editor } = usePresetEditor(data, status.launchId);
   const { logs, error, clearLogs } = useRuntimeEvents(setStatus, (catalog, current, session) => {
     const preference = initialHidden(catalog);
     setHidden(preference);
@@ -110,8 +111,8 @@ export function useRuntime() {
   const reconnect = () =>
     runLifecycleAction(async () => {
       const next = await refreshRuntime();
+      // Reconnect refreshes the supervisor, never the next-launch editor.
       setStatus(next);
-      if (data) restore(data, next);
       return next.message;
     });
 

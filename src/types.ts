@@ -92,10 +92,11 @@ export interface EditorDraft {
   tab: import("./tabs").Tab;
   preset: Preset;
   /** Identifies the running session at the time of the edit. */
-  startedAt: string | null;
+  launchId: number | null;
 }
 
 export interface RuntimeStatus {
+  launchId: number | null;
   phase: "stopped" | "starting" | "ready" | "connected" | "stopping" | "failed";
   backend: Backend | null;
   model: string | null;
