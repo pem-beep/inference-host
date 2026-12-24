@@ -12,7 +12,7 @@ Get the archive and `SHA256SUMS` from the [same release](https://github.com/pem-
 
 ## Linux desktop
 
-The experimental x86-64 build targets Ubuntu 24.04 with a graphical desktop. The archive includes the app and notices. On Ubuntu 24.04, install the runtime libraries, extract the archive and launch it as your desktop user.
+The experimental x86-64 build targets Ubuntu 24.04 with a graphical desktop. The archive includes the app, notices and [engine setup skill](ENGINES.md#set-up-with-an-agent). On Ubuntu 24.04, install the runtime libraries, extract the archive and launch it as your desktop user.
 
 ```sh
 sudo apt-get update

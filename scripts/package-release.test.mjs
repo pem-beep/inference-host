@@ -20,6 +20,9 @@ function fixture(t) {
   writeFileSync(join(root, "LICENSE"), "MIT");
   writeFileSync(join(root, "src", "fonts", "NOTICES.txt"), "font licenses");
   writeFileSync(join(root, "THIRD-PARTY-NOTICES.txt"), "dependency licenses");
+  mkdirSync(join(root, "skills/inference-host"), { recursive: true });
+  writeFileSync(join(root, "skills/inference-host/SKILL.md"), "setup workflow");
+  writeFileSync(join(root, "skills/inference-host/private.txt"), "local");
   const metadata = {
     target_directory: target,
     packages: [{ targets: [{ name: "host_lib", kind: ["rlib"] }, { name: "desktop", kind: ["bin"] }] }],
@@ -27,7 +30,7 @@ function fixture(t) {
   return { root, metadata, build, binary: join(build, "desktop" + suffix) };
 }
 
-test("release extracts the renamed application and only its notices", { skip: !supported }, t => {
+test("release extracts only the app, notices and standalone setup skill", { skip: !supported }, t => {
   const { root, metadata, build, binary } = fixture(t);
   const bytes = Buffer.from([0, 13, 10, 255, 42]);
   writeFileSync(binary, bytes, { mode: 0o600 });
@@ -43,7 +46,9 @@ test("release extracts the renamed application and only its notices", { skip: !s
   const tar = windows ? join(process.env.SystemRoot, "System32", "tar.exe") : "tar";
   execFileSync(tar, ["-xf", archive], { cwd: dest });
   const app = "inference-host" + suffix;
-  assert.deepEqual(readdirSync(dest).sort(), ["FONT-NOTICES.txt", "LICENSE", "THIRD-PARTY-NOTICES.txt", app]);
+  assert.deepEqual(readdirSync(dest).sort(), ["FONT-NOTICES.txt", "LICENSE", "THIRD-PARTY-NOTICES.txt", app, "skills"]);
+  assert.deepEqual(readdirSync(join(dest, "skills/inference-host")), ["SKILL.md"]);
+  assert.equal(readFileSync(join(dest, "skills/inference-host/SKILL.md"), "utf8"), "setup workflow");
   assert.deepEqual(readFileSync(join(dest, app)), bytes);
   assert.equal(readFileSync(join(dest, "LICENSE"), "utf8"), "MIT");
   assert.equal(readFileSync(join(dest, "FONT-NOTICES.txt"), "utf8"), "font licenses");
