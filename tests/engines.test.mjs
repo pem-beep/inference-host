@@ -67,6 +67,16 @@ test("a local definition controls its own optional and fixed generation bindings
   assert.equal(generationBinding(selected, cap, "topP").destination, "Saved only");
 });
 
+test("adapter destinations follow the registry independent of engine names", () => {
+  const cap = { adapterArgs: [["--repeat", "{repeatPenalty}"]] };
+  const config = { samplingConfig: { topP: "top_p" } };
+  const runtime = { backend: "Infernix" };
+  assert.equal(generationBinding(runtime, cap, "repeatPenalty").destination, "Server");
+  assert.equal(generationBinding(runtime, cap, "temperature").destination, "Saved only");
+  assert.equal(generationBinding(runtime, config, "topP").destination, "Config");
+  assert.equal(generationBinding(runtime, config, "maxTokens").destination, "Client limit");
+});
+
 test("engine control defaults seed new selections without altering existing presets", () => {
   const data = panel();
   const before = defaultRuntime(data, "Example");

@@ -239,11 +239,13 @@ pub fn prepare(paths: &AppPaths, preset: &Preset) -> Result<(), String> {
 }
 
 fn sampling_defaults(g: &crate::domain::GenerationSettings) -> Value {
-    json!({
-        "temperature": g.temperature, "top_k": g.top_k, "top_p": g.top_p, "min_p": g.min_p,
-        "presence_penalty": g.presence_penalty, "frequency_penalty": g.frequency_penalty,
-        "repetition_penalty": g.repeat_penalty,
-    })
+    let fields = crate::engines::registry()[STRATA].sampling_config.as_ref().expect("Strata bindings");
+    let values = json!(g);
+    let mut sampling = json!({});
+    for (field, key) in fields {
+        sampling[key] = values[field].clone();
+    }
+    sampling
 }
 
 #[cfg(test)]

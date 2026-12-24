@@ -21,6 +21,9 @@ export interface ModelInfo {
 
 export interface BackendCapability {
   summary: string;
+  /** Built-in Rust adapters only. Other engines bind generation through cli. */
+  adapterArgs?: string[][];
+  samplingConfig?: Partial<Record<keyof GenerationSettings, string>>;
   cli?: {
     metrics?: "basalt" | "llama.cpp" | null;
     extension: string;

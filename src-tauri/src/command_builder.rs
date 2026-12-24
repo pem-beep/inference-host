@@ -112,28 +112,12 @@ fn append_model_options(args: &mut Vec<String>, r: &crate::domain::RuntimeSettin
     ]);
 }
 
-fn append_server_defaults(
-    args: &mut Vec<String>,
-    g: &crate::domain::GenerationSettings,
-    max_tokens_flag: &str,
-) {
-    args.extend([
-        max_tokens_flag.into(),
-        g.max_tokens.to_string(),
-        "--temperature".into(),
-        g.temperature.to_string(),
-        "--top-k".into(),
-        g.top_k.to_string(),
-        "--top-p".into(),
-        g.top_p.to_string(),
-        "--min-p".into(),
-        g.min_p.to_string(),
-        "--presence-penalty".into(),
-        g.presence_penalty.to_string(),
-        "--frequency-penalty".into(),
-        g.frequency_penalty.to_string(),
-        "--cors".into(),
-    ]);
+fn append_server_defaults(args: &mut Vec<String>, preset: &Preset) {
+    let engine = &crate::engines::registry()[&preset.runtime.backend];
+    for (flag, token) in engine.adapter_args.as_ref().expect("server adapter bindings") {
+        args.extend([flag.clone(), token.render(&preset.generation)]);
+    }
+    args.push("--cors".into());
 }
 
 fn infernix_plan(paths: &AppPaths, preset: &Preset) -> Result<LaunchPlan, String> {
@@ -166,7 +150,7 @@ fn infernix_plan(paths: &AppPaths, preset: &Preset) -> Result<LaunchPlan, String
             r.kv_capacity.to_string()
         },
     ]);
-    append_server_defaults(&mut args, &preset.generation, "--default-max-tokens");
+    append_server_defaults(&mut args, preset);
     if r.vision {
         args.push("--vision".into());
     }
@@ -245,7 +229,7 @@ fn ninfer_plan(preset: &Preset, docker: &crate::settings::NinferDocker) -> Launc
             "optimized".into(),
         ]);
     }
-    append_server_defaults(&mut args, &preset.generation, "--max-tokens");
+    append_server_defaults(&mut args, preset);
     LaunchPlan {
         program: "docker".into(),
         args,
