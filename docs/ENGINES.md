@@ -6,6 +6,38 @@ Restart the host to reread local files. Close the window with **X** or choose **
 
 See the [compatibility guide](COMPATIBILITY.md) for the evidence behind built-in controls and the checks to run when adding one.
 
+## Set up with an agent
+
+Give your coding agent the bundled [Inference Host skill](../skills/inference-host/SKILL.md) or copy the `skills/inference-host` folder into its skills directory. The agent needs access to the installed app and your server. For example, ask it to “Add my second llama-server build as Nova and create a preset for my GGUF with 8192 context and one slot. Leave the server stopped.”
+
+The desktop executable supports four one-shot commands. Use `inference-host.exe` on Windows or `./inference-host` on Linux.
+
+| Command | Effect |
+| --- | --- |
+| `--engine-template Nova` | Print editable JSON for a native server. Append `--docker` for a container. Both start with llama-server flags. |
+| `--check-engine Nova.json` | Preview the command and get a starter `preset` object. |
+| `--add-engine Nova.json` | Install the reviewed definition locally. Use **Local setup** for the executable path. |
+| `--add-preset Nova-preset.json` | Check the selected file and local launch plan, then save a new preset. An existing name for that engine is preserved. |
+
+Quit the desktop before either import. Each write is independent. Set the executable path and model folder before adding the preset. Reopen the app to see the new engine, its controls and presets. These commands never start an inference server.
+
+**Linux example** · From the extracted Linux folder, run each step separately. Use fresh filenames.
+
+```sh
+./inference-host --engine-template Nova > Nova.json
+# Adapt the flags to your server and review the definition.
+./inference-host --check-engine Nova.json > Nova-preview.json
+cat Nova-preview.json
+# Once reviewed, import the engine.
+./inference-host --add-engine Nova.json
+# Configure the native executable and model folder. Quit the app again.
+# Save only the preview's preset object as Nova-preset.json and edit its
+# name, runtime.model (filename) and runtime.modelId (filename without extension).
+./inference-host --add-preset Nova-preset.json
+```
+
+The `./` prefix runs the binary in the current folder. Use a Linux server binary with execute permission. By default, settings live in `~/.config/inference-host/settings.local.toml` under the user's XDG configuration directory.
+
 ## Try the example
 
 1. Save [example.json](../examples/engines/example.json). Stop the runtime and choose **Engines → Add engine → Choose JSON file**.

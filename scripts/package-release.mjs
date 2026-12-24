@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmodSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 // Git for Windows may put GNU tar first on PATH. Windows ships a ZIP-capable bsdtar.
@@ -23,6 +23,7 @@ export function packageRelease(root, metadata) {
     [join(root, "LICENSE"), "LICENSE", 0o644],
     [join(root, "src", "fonts", "NOTICES.txt"), "FONT-NOTICES.txt", 0o644],
     [join(root, "THIRD-PARTY-NOTICES.txt"), "THIRD-PARTY-NOTICES.txt", 0o644],
+    [join(root, "skills/inference-host/SKILL.md"), "skills/inference-host/SKILL.md", 0o644],
   ];
   const stage = mkdtempSync(join(root, ".package-"));
   try {
@@ -30,6 +31,7 @@ export function packageRelease(root, metadata) {
       const stat = lstatSync(source);
       if (!stat.isFile() || !stat.size) throw Error("Expected a nonempty regular file: " + source);
       const dest = join(stage, filename);
+      mkdirSync(dirname(dest), { recursive: true });
       copyFileSync(source, dest);
       chmodSync(dest, mode);
     }
