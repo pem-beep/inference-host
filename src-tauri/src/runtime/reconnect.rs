@@ -2,7 +2,6 @@
 use std::time::Duration;
 use tauri::AppHandle;
 use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
     net::TcpStream,
     time::{sleep, timeout},
 };
@@ -28,7 +27,10 @@ impl RuntimeSupervisor {
         if let Some(saved) = read_saved(&paths.runtime_state)? {
             let running = saved.owner.is_running().await;
             if running == Some(true) {
-                let ready = port_ready().await;
+                let runtime = &saved.preset.runtime;
+                let ready = super::endpoint::check(&runtime.backend, &runtime.model_id)
+                    .await
+                    .is_ok();
                 let generation = {
                     let mut inner = self.inner.lock().await;
                     inner.generation = inner.generation.wrapping_add(1);
@@ -77,7 +79,7 @@ impl RuntimeSupervisor {
         }
 
         if port_ready().await {
-            let model = fetch_model_id().await;
+            let model = super::endpoint::external_model().await;
             let message = match &model {
                 Some(model) => format!(
                     "External runtime detected on port 8080: {model}; this app does not own it"
@@ -143,7 +145,7 @@ fn status_for_reconnect(saved: &SavedRuntime, ready: bool) -> RuntimeStatus {
         message: if ready {
             "Reconnected to the running runtime on http://127.0.0.1:8080/v1".into()
         } else {
-            "Reconnected to the runtime process; waiting for port 8080".into()
+            "Reconnected to the runtime process. Waiting for the model.".into()
         },
         preset: Some(saved.preset.clone()),
         // The original start time is unknown on reconnect.
@@ -151,7 +153,7 @@ fn status_for_reconnect(saved: &SavedRuntime, ready: bool) -> RuntimeStatus {
     }
 }
 
-async fn port_ready() -> bool {
+pub(super) async fn port_ready() -> bool {
     matches!(
         timeout(
             Duration::from_millis(750),
@@ -160,31 +162,4 @@ async fn port_ready() -> bool {
         .await,
         Ok(Ok(_))
     )
-}
-
-async fn fetch_model_id() -> Option<String> {
-    let mut stream = timeout(Duration::from_secs(2), TcpStream::connect("127.0.0.1:8080"))
-        .await
-        .ok()?
-        .ok()?;
-    let request = b"GET /v1/models HTTP/1.1\r\nHost: 127.0.0.1:8080\r\nAccept: application/json\r\nConnection: close\r\n\r\n";
-    timeout(Duration::from_secs(2), stream.write_all(request))
-        .await
-        .ok()?
-        .ok()?;
-    let mut response = Vec::new();
-    timeout(
-        Duration::from_secs(2),
-        stream.take(64 * 1024).read_to_end(&mut response),
-    )
-    .await
-    .ok()?
-    .ok()?;
-    let start = response.iter().position(|byte| *byte == b'{')?;
-    let end = response.iter().rposition(|byte| *byte == b'}')?;
-    let payload: serde_json::Value = serde_json::from_slice(&response[start..=end]).ok()?;
-    payload
-        .pointer("/data/0/id")
-        .and_then(serde_json::Value::as_str)
-        .map(str::to_owned)
 }
