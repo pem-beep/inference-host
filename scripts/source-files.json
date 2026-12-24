@@ -46,6 +46,7 @@
   "scripts/release-notices.mjs",
   "scripts/source-files.json",
   "settings.toml",
+  "skills/inference-host/SKILL.md",
   "src-tauri/Cargo.lock",
   "src-tauri/Cargo.toml",
   "src-tauri/build.rs",
