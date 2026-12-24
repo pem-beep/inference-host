@@ -4,7 +4,7 @@ use crate::settings::{LOCAL, assignment, is_local, settings_path};
 use std::{
     collections::BTreeMap,
     env, fs,
-    io::{self, Write},
+    io,
     path::{Path, PathBuf},
 };
 
@@ -102,39 +102,14 @@ fn edit(text: &str, changes: BTreeMap<String, String>) -> String {
 // Existing installations can point run.bat at the local file exclusively.
 // Seed new local files with the adjacent template so those defaults survive.
 fn persist(path: &Path, changes: BTreeMap<String, String>) -> io::Result<()> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let temporary = path.with_file_name(format!("settings.local.{}.toml", std::process::id()));
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut temp = options.open(&temporary)?;
-    let result = (|| {
-        if path.is_symlink() {
-            return Err(io::Error::other("Edit the linked settings file directly."));
-        }
-        let template = path.with_file_name("settings.toml");
-        let source = if path.try_exists()? { path } else { &template };
-        let text = if source.try_exists()? {
-            fs::read_to_string(source)?
-        } else {
-            String::new()
-        };
-        let updated = edit(&text, changes);
-        temp.write_all(updated.as_bytes())?;
-        temp.sync_all()?;
-        drop(temp);
-        fs::rename(&temporary, path)
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(temporary);
-    }
-    result
+    let template = path.with_file_name("settings.toml");
+    let source = if path.try_exists()? { path } else { &template };
+    let text = if source.try_exists()? {
+        fs::read_to_string(source)?
+    } else {
+        String::new()
+    };
+    crate::atomic_file::replace(path, edit(&text, changes).as_bytes())
 }
 
 pub fn save(changes: BTreeMap<String, String>) -> Result<(), String> {
