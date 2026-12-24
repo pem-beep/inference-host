@@ -78,13 +78,9 @@ pub(super) fn read_saved(path: &Path) -> Result<Option<SavedRuntime>, String> {
 }
 
 pub(super) fn write_saved(path: &Path, saved: &SavedRuntime) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|error| format!("Could not create {}: {error}", parent.display()))?;
-    }
     let output = serde_json::to_string_pretty(saved)
         .map_err(|error| format!("Could not serialize runtime state: {error}"))?;
-    fs::write(path, format!("{output}\n"))
+    crate::atomic_file::replace(path, format!("{output}\n").as_bytes())
         .map_err(|error| format!("Could not write {}: {error}", path.display()))
 }
 

@@ -15,7 +15,7 @@ impl PresetStore {
     }
 
     pub fn load(&self) -> Result<Vec<Preset>, String> {
-        if !self.path.exists() {
+        if !self.path.try_exists().map_err(|error| error.to_string())? {
             return Ok(Vec::new());
         }
         let content = fs::read_to_string(&self.path).map_err(|error| error.to_string())?;
@@ -57,12 +57,8 @@ impl PresetStore {
     }
 
     fn write(&self, presets: &[Preset]) -> Result<(), String> {
-        let parent = self
-            .path
-            .parent()
-            .ok_or_else(|| "Preset path has no parent".to_string())?;
-        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-        let content = serde_json::to_string_pretty(presets).map_err(|error| error.to_string())?;
-        fs::write(&self.path, content).map_err(|error| error.to_string())
+        let content = serde_json::to_vec_pretty(presets).map_err(|error| error.to_string())?;
+        crate::atomic_file::replace(&self.path, &content)
+            .map_err(|error| format!("Could not save {}: {error}", self.path.display()))
     }
 }

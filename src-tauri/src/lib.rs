@@ -1,3 +1,4 @@
+mod atomic_file;
 mod command_builder;
 mod desktop;
 mod docker_models;

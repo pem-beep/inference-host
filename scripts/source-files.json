@@ -55,6 +55,7 @@
   "src-tauri/icons/icon.ico",
   "src-tauri/icons/icon.png",
   "src-tauri/rustfmt.toml",
+  "src-tauri/src/atomic_file.rs",
   "src-tauri/src/command_builder.rs",
   "src-tauri/src/docker_models.py",
   "src-tauri/src/docker_models.rs",
