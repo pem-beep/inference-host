@@ -30,6 +30,25 @@ function pathsFor(id: string, engine: BackendCapability): PathField[] {
   return paths;
 }
 
+function originalPath(data: BootstrapData, env: string) {
+  if (env !== "LLM_MODEL_DIR") return data.enginePaths?.[env]?.path ?? "";
+  // A default directory that hasn't been created yet is not a user error.
+  return needsSetup(data) && data.modelDirExists === false && !data.lockedKeys?.includes(env) ? "" : data.modelDir;
+}
+
+// Edits belong to the whole dialog. The engine picker only changes which fields are visible.
+export function changedPaths(data: BootstrapData, edits: Record<string, string>) {
+  const fields = new Map<string, PathField>();
+  for (const [id, engine] of Object.entries(data.capabilities)) {
+    for (const field of pathsFor(id, engine)) {
+      const { env } = field;
+      if (edits[env] === undefined || data.lockedKeys?.includes(env)) continue;
+      if (edits[env] !== originalPath(data, env)) fields.set(env, field);
+    }
+  }
+  return [...fields.values()];
+}
+
 function ServerGuide({ backend }: { backend: string }) {
   const releases = "https://github.com/ggml-org/llama.cpp/releases";
   const [copy, setCopy] = useState<"idle" | "copied" | "manual">("idle");
@@ -78,12 +97,9 @@ export function Setup({ data, initialBackend, onClose, onSaved }: {
   const fields = pathsFor(backend, engine);
   const locked = (env: string) => data.lockedKeys?.includes(env);
   const readOnly = locked("LLM_CONTROL_SETTINGS");
-  const original = (env: string) => {
-    if (env !== "LLM_MODEL_DIR") return data.enginePaths?.[env]?.path ?? "";
-    // A default directory that hasn't been created yet is not a user error.
-    return firstRun && data.modelDirExists === false && !locked(env) ? "" : data.modelDir;
-  };
-  const changed = fields.filter(({ env }) => !locked(env) && edits[env] !== undefined && edits[env] !== original(env));
+  const original = (env: string) => originalPath(data, env);
+  const changed = changedPaths(data, edits);
+  const editingCurrent = changed.some(({ env }) => fields.some(field => field.env === env));
 
   useEffect(() => {
     if (dialog.current && !dialog.current.open) {
@@ -113,14 +129,14 @@ export function Setup({ data, initialBackend, onClose, onSaved }: {
   async function save() {
     if (busy || readOnly || !changed.length) return;
     const needs = (key: string) => !(edits[key]?.trim() || data.enginePaths?.[key]?.exists);
-    if (backend !== "Strata" && data.modelDirExists === false && !edits.LLM_MODEL_DIR?.trim()) {
+    if (editingCurrent && backend !== "Strata" && data.modelDirExists === false && !edits.LLM_MODEL_DIR?.trim()) {
       setError(locked("LLM_MODEL_DIR")
         ? "Set LLM_MODEL_DIR to an existing folder, then quit and relaunch Inference Host."
         : "Choose the folder containing your model files.");
       return;
     }
     const key = enginePathKey(backend, engine);
-    if (key && needs(key) && !(backend === "llama.cpp" && !needs("FAST_MTP_SERVER"))) {
+    if (editingCurrent && key && needs(key) && !(backend === "llama.cpp" && !needs("FAST_MTP_SERVER"))) {
       setError(locked(key) ? `Update ${key} in your environment, then quit and relaunch Inference Host.`
         : backend === "Strata" ? "Choose your Strata folder." : "Choose the server executable.");
       return;
@@ -129,7 +145,7 @@ export function Setup({ data, initialBackend, onClose, onSaved }: {
     for (const { env, label } of changed) {
       const value = edits[env].trim();
       if (!value) {
-        setError(`Choose a path for ${label}.`);
+        setError(`Choose a path for ${label} (${env}).`);
         return;
       }
       changes[env === "LLM_MODEL_DIR" ? "model_dir" : env.toLowerCase()] = value;
@@ -200,7 +216,9 @@ export function Setup({ data, initialBackend, onClose, onSaved }: {
         {error && <p className="setup-warning" role="alert">{error}</p>}
       </fieldset>
       <div className="runtime-actions preset-dialog-actions">
-        {!readOnly && <small>{firstRun ? "Save paths, then select a model in Runtime." : "Saving rescans your models."}</small>}
+        {!readOnly && <small>{changed.some(({ env }) => !fields.some(field => field.env === env))
+          ? "Saving includes edits for other engines."
+          : firstRun ? "Save paths, then select a model in Runtime." : "Saving rescans your models."}</small>}
         <button type="button" disabled={busy} onClick={() => dialog.current?.close()}>{firstRun ? "Set up later" : "Cancel"}</button>
         <button type="submit" className="primary" disabled={busy || readOnly || !changed.length}>Save paths</button>
       </div>
