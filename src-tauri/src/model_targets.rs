@@ -106,25 +106,17 @@ fn write_pi(path: &Path, preset: &Preset) -> Result<(), String> {
         .ok_or_else(|| "Pi provider compat is not an object".to_owned())?;
     compat.insert("supportsUsageInStreaming".into(), true.into());
 
-    let mut active = provider
-        .get("models")
-        .and_then(Value::as_array)
-        .and_then(|models| {
-            models
-                .iter()
-                .find(|model| {
-                    model.get("id").and_then(Value::as_str) == Some(&preset.runtime.model_id)
-                })
-                .or_else(|| models.first())
-        })
-        .cloned()
+    let models = provider.entry("models").or_insert_with(|| json!([]))
+        .as_array_mut().ok_or("Pi provider models is not an array")?;
+    let index = models.iter().position(|m| m["id"].as_str() == Some(&preset.runtime.model_id))
         .unwrap_or_else(|| {
-            json!({
+            models.insert(0, json!({
                 "reasoning": true,
-                "input": ["text"],
                 "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}
-            })
+            }));
+            0
         });
+    let active = &mut models[index];
     let model = active
         .as_object_mut()
         .ok_or_else(|| "Pi model entry is not an object".to_owned())?;
@@ -136,25 +128,17 @@ fn write_pi(path: &Path, preset: &Preset) -> Result<(), String> {
     model.insert("name".into(), name.into());
     model.insert("contextWindow".into(), preset.runtime.context.into());
     model.insert("maxTokens".into(), preset.generation.max_tokens.into());
-    if supports_vision(preset) {
-        model.insert(
-            "input".into(),
-            if preset.runtime.vision {
-                json!(["text", "image"])
-            } else {
-                json!(["text"])
-            },
-        );
-    }
-    if matches!(preset.runtime.backend.as_str(), crate::domain::STRATA | crate::domain::BASALT) {
-        model.insert("input".into(), json!(["text"]));
-    }
+    let input = if supports_vision(preset) && preset.runtime.vision {
+        json!(["text", "image"])
+    } else {
+        json!(["text"])
+    };
+    model.insert("input".into(), input);
     let sampling = model.entry("samplingParams").or_insert_with(|| json!({}));
     let sampling = sampling
         .as_object_mut()
         .ok_or_else(|| "Pi samplingParams is not an object".to_owned())?;
     sampling.insert("temperature".into(), preset.generation.temperature.into());
-    provider.insert("models".into(), Value::Array(vec![active]));
 
     let output = serde_json::to_string_pretty(&root)
         .map_err(|error| format!("Could not serialize Pi config: {error}"))?;
@@ -342,7 +326,7 @@ mod tests {
     }
 
     #[test]
-    fn strata_pi_target_replaces_previous_vision_model_and_sets_default() {
+    fn strata_pi_target_preserves_previous_vision_model_and_sets_default() {
         let dir = std::env::temp_dir().join(format!("inference-host-strata-pi-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("models.json");
@@ -374,7 +358,33 @@ mod tests {
             serde_json::from_str(&std::fs::read_to_string(dir.join("settings.json")).unwrap())
                 .unwrap();
         assert_eq!(settings["defaultModel"], "orca-iq3_xxs");
+        assert_eq!(models["providers"]["llamacpp"]["models"][1],
+            json!({"id":"previous","input":["text","image"]}));
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn pi_upsert_preserves_other_entries_and_resets_stale_vision() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("models.json");
+        let original = json!({"id":"keep","input":["text","image"],"custom":42});
+        let data = json!({"providers":{"llamacpp":{"models":[original,{"id":"plain","input":["text","image"],"custom":123}]}}});
+        fs::write(&path, data.to_string()).unwrap();
+        fs::write(dir.path().join("settings.json"), "{}").unwrap();
+        for id in ["plain", "new", "plain"] {
+            let mut item = preset(id);
+            item.runtime.backend = LLAMA_CPP.into();
+            item.runtime.model = "plain-test.gguf".into();
+            write_pi(&path, &item).unwrap();
+        }
+        let updated: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+        let list = updated["providers"]["llamacpp"]["models"].as_array().unwrap();
+        assert_eq!(list.len(), 3);
+        assert_eq!(list[1], original);
+        assert_eq!(list[2]["custom"], 123);
+        assert_eq!(list[2]["input"], json!(["text"]));
+        assert_eq!(list[0]["input"], json!(["text"]));
+        assert!(list[0].get("custom").is_none());
     }
 
     #[test]
