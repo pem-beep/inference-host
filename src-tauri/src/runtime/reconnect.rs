@@ -26,7 +26,8 @@ impl RuntimeSupervisor {
         }
 
         if let Some(saved) = read_saved(&paths.runtime_state)? {
-            if saved.owner.is_running().await {
+            let running = saved.owner.is_running().await;
+            if running == Some(true) {
                 let ready = port_ready().await;
                 let generation = {
                     let mut inner = self.inner.lock().await;
@@ -47,10 +48,32 @@ impl RuntimeSupervisor {
                     .await;
                 }
                 self.emit_status(&app).await;
-                self.monitor_adopted(generation, paths.clone(), saved, app.clone(), ready);
+                self.watch_owner(
+                    generation,
+                    saved.owner,
+                    app.clone(),
+                    paths.runtime_state.clone(),
+                );
+                if !ready {
+                    let supervisor = self.clone();
+                    let paths = paths.clone();
+                    tokio::spawn(async move {
+                        let _ = supervisor
+                            .finish_start(
+                                generation,
+                                &app,
+                                &paths,
+                                &saved.preset,
+                                super::StartKind::Reconnected,
+                            )
+                            .await;
+                    });
+                }
                 return Ok(self.status().await);
             }
-            remove_saved(&paths.runtime_state);
+            if running == Some(false) {
+                remove_saved(&paths.runtime_state);
+            }
         }
 
         if port_ready().await {
@@ -84,44 +107,26 @@ impl RuntimeSupervisor {
         Ok(self.status().await)
     }
 
-    fn monitor_adopted(
+    // New Docker containers and restored owners have no native Child to wait on.
+    pub(super) fn watch_owner(
         &self,
         generation: u64,
-        paths: AppPaths,
-        saved: SavedRuntime,
+        owner: SavedOwner,
         app: AppHandle,
-        initially_ready: bool,
+        path: std::path::PathBuf,
     ) {
         let supervisor = self.clone();
         tokio::spawn(async move {
-            if !initially_ready
-                && supervisor
-                    .finish_start(
-                        generation,
-                        &app,
-                        &paths,
-                        &saved.preset,
-                        super::StartKind::Reconnected,
-                    )
-                    .await
-                    .is_err()
-            {
-                return;
-            }
-
             loop {
                 sleep(Duration::from_secs(5)).await;
-                if supervisor.inner.lock().await.generation != generation {
+                let inner = supervisor.inner.lock().await;
+                if inner.generation != generation || inner.owned.is_none() {
                     return;
                 }
-                if !saved.owner.is_running().await {
+                drop(inner);
+                if owner.is_running().await == Some(false) {
                     supervisor
-                        .on_exit(
-                            generation,
-                            &app,
-                            &paths.runtime_state,
-                            "Reconnected runtime exited".into(),
-                        )
+                        .on_exit(generation, &app, &path, "Runtime exited".into())
                         .await;
                     return;
                 }

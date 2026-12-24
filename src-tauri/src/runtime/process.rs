@@ -42,6 +42,8 @@ impl RuntimeSupervisor {
         }
         if let Some(child) = child {
             self.watch_child(child, generation, app, state_path);
+        } else {
+            self.watch_owner(generation, owner.clone(), app, state_path);
         }
         Ok(owner)
     }
