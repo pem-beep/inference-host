@@ -106,7 +106,7 @@ test("engine imports show launch arguments before trust and only managed definit
 test("first-run setup guides local paths without masking locked or existing settings", async () => {
   const server = await workspaceServer();
   try {
-    const { Setup } = await server.ssrLoadModule("/src/Setup.tsx");
+    const { Setup, changedPaths } = await server.ssrLoadModule("/src/Setup.tsx");
     const { EnginePanel } = await server.ssrLoadModule("/src/panels/EnginePanel.tsx");
     const { previewCapabilities } = await server.ssrLoadModule("/src/engines.ts");
     const { defaultRuntime } = await server.ssrLoadModule("/src/runtimeSettings.ts");
@@ -125,6 +125,10 @@ test("first-run setup guides local paths without masking locked or existing sett
       data: { ...fresh, ...overrides }, initialBackend,
     }));
     const first = setup();
+    const edited = changedPaths({ ...fresh, lockedKeys: ["FAST_MTP_SERVER"] }, {
+      LLM_MODEL_DIR: "models", LLAMA_SERVER: "llama", FAST_MTP_SERVER: "locked", BASALT_SERVER: "basalt",
+    });
+    assert.deepEqual(edited.map(f => f.env).sort(), ["BASALT_SERVER", "LLAMA_SERVER", "LLM_MODEL_DIR"]);
     assert.match(first, /ggml-org\/llama.cpp\/releases.*\.gguf.*Top level only.*llama-server.exe or llama-server/s);
     assert.doesNotMatch(first, /Path not found|unused-default/);
     assert.match(setup("Infernix"), /\.infernix or \.ninfer/);
