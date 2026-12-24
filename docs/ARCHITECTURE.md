@@ -63,7 +63,11 @@ failure states:  starting, ready, or stopping -> failed
 external server: detected -> connected
 ```
 
-The supervisor tracks the native process ID or Docker container and saves reconnection information locally. On a fresh launch it checks whether the recorded runtime is still present. A server discovered on port 8080 without a matching ownership record is shown as connected, with read-only runtime controls.
+The supervisor saves the native process identity or Docker container ID locally. Windows verifies creation time and image path before reconnecting or stopping. Linux checks the process group, boot ID and start time. Older Windows records without this identity cannot authorize a stop. A server discovered on port 8080 without a matching ownership record is shown as connected, with read-only runtime controls.
+
+The [readiness probe](../src-tauri/src/runtime/endpoint.rs) checks the model list before marking a launch ready. Native children report exits directly. Docker containers and restored processes share a watcher that runs independently of log capture. A temporary Docker inspection failure leaves ownership intact.
+
+The editor associates its in-memory draft with the supervisor’s launch generation. The draft can refer to a different model from the active one. Reopening the window during the same launch restores those edits without changing the active server or the saved preset.
 
 On Windows, [the desktop layer](../src-tauri/src/desktop.rs) releases the child webview on minimize and recreates it on restore. The native window stays on the taskbar. Tauri gates child webviews behind its `unstable` feature, enabled only on Windows. On Linux the webview stays attached. Both platforms keep the supervisor, engine registry and in-memory preset draft. A second launch activates that instance and ignores the new process’s settings. Closing the window exits the host.
 

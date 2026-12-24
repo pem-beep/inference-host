@@ -76,7 +76,9 @@ For manual setup, copy [settings.toml](../settings.toml) to `settings.local.toml
 
 Before launch, the host checks the selected settings and required local files, including supported split models and draft companions. If you restore a missing file, select **Check again**. Only the running engine can confirm model compatibility.
 
-The top panel shows the running server. The editor below holds the settings for your next launch. Use **Runtime diagnostics → Inspect command** to review what the host will send before starting.
+The top panel shows the running server. The editor below holds the settings for your next launch. **Reconnect** refreshes the server status and keeps your edits. Use **Runtime diagnostics → Inspect command** to review what the host will send before starting.
+
+**Ready** means the server returned a model list at `/v1/models`. When the host sets a model ID, it waits up to two minutes for that ID to appear. Custom servers that choose their own ID can still become ready. Automatic client configuration updates require a matching ID. Send a short request from your client to verify generation.
 
 For Basalt, leave **KV reservation** on **Dynamic** to let the cache grow with conversations. **Reserve tokens** sets the minimum allocation shared across slots. **Reserve all** allocates the entire pool at launch. **Context per session** still sets the limit for each conversation. Infernix takes a capacity in tokens and NInfer takes a shared budget in GiB. Clear either numeric field for automatic sizing.
 
