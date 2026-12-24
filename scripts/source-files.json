@@ -95,6 +95,7 @@
   "src/App.tsx",
   "src/ClientSetup.tsx",
   "src/clientConfigs.ts",
+  "src/commandDisplay.ts",
   "src/ControlTab.css",
   "src/ControlTab.tsx",
   "src/DockerModels.css",

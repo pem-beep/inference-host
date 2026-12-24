@@ -3,6 +3,12 @@ import test from "node:test";
 import { createServer } from "vite";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { displayCommand } from "../src/commandDisplay.ts";
+
+test("launch previews preserve argument boundaries and escape hidden direction changes", () => {
+  const plan = { program: "server bin", args: ["--model", "file a", "", "x\ny", "a\u202eb"] };
+  assert.equal(displayCommand(plan), '"server bin" --model "file a" "" "x\\ny" "a\\u202eb"');
+});
 
 function workspaceServer() {
   return createServer({
