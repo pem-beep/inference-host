@@ -40,9 +40,45 @@ fn basalt_drafters(path: &Path) -> Option<String> {
     }
 }
 
-/// Compare model-root-relative names, just as saved presets do.
-pub fn accepts(id: &str, model: &Path) -> bool {
-    matches_file(id, model, &profiles::ACTIVE)
+/// Discovery offers the first shard even during a partial download. At
+/// launch, supplying the directory also checks that its siblings exist.
+fn check_shards(id: &str, file: &str, dir: Option<&Path>) -> Result<(), String> {
+    let Some((stem, ext)) = file.rsplit_once('.') else { return Ok(()) };
+    let Some((prefix, count)) = stem.rsplit_once("-of-") else { return Ok(()) };
+    let Some((base, index)) = prefix.rsplit_once('-') else { return Ok(()) };
+    if !matches!(id, LLAMA_CPP | INFERNIX)
+        || ![index, count].iter().all(|s| s.len() == 5 && s.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return Ok(());
+    }
+    let count: u32 = count.parse().unwrap();
+    if count < 2 {
+        return Ok(());
+    }
+    if index != "00001" {
+        return Err(format!("Select the first model shard: {base}-00001-of-{count:05}.{ext}"));
+    }
+    let Some(dir) = dir else { return Ok(()) };
+    // Infernix can also open .ninfer files. Keep their existing launch policy.
+    if ext.eq_ignore_ascii_case("ninfer") {
+        return Ok(());
+    }
+    // Bound filesystem work on untrusted filenames. Include the last shard even for huge sets.
+    const MAX_SHARD_CHECKS: usize = 128;
+    for i in (2..count).take(MAX_SHARD_CHECKS - 2).chain(std::iter::once(count)) {
+        let name = format!("{base}-{i:05}-of-{count:05}.{ext}");
+        if !dir.join(&name).is_file() {
+            return Err(format!("Missing model shard: {name}. Place all parts in the same folder."));
+        }
+    }
+    Ok(())
+}
+
+pub fn validate_model(id: &str, file: &str, dir: &Path) -> Result<(), String> {
+    if !matches_file(id, Path::new(file), &profiles::ACTIVE) {
+        return Err(format!("{id} cannot start from {file}. Select a compatible model in Models."));
+    }
+    check_shards(id, file, Some(dir))
 }
 
 fn matches_file(id: &str, model: &Path, profiles: &profiles::Profiles) -> bool {
@@ -56,16 +92,7 @@ fn matches_file(id: &str, model: &Path, profiles: &profiles::Profiles) -> bool {
     let ninfer = ext.eq_ignore_ascii_case("ninfer");
     match id {
         NINFER => ninfer,
-        INFERNIX => {
-            // Multi-part artifacts are opened through their first shard.
-            let later_shard = model.file_stem()
-                .and_then(|s| s.to_str())
-                .and_then(|stem| stem.rsplit_once("-of-"))
-                .and_then(|(left, _)| left.rsplit_once('-'))
-                .and_then(|(_, n)| n.parse::<u32>().ok())
-                .is_some_and(|n| n > 1);
-            (ninfer || ext.eq_ignore_ascii_case("infernix")) && !later_shard
-        }
+        INFERNIX => ninfer || ext.eq_ignore_ascii_case("infernix"),
         _ => crate::engines::registry().get(id).and_then(|engine| engine.cli.as_ref()).is_some_and(|cli| {
             ext.eq_ignore_ascii_case(&cli.extension) && !profiles.is_companion(file)
         }),
@@ -98,6 +125,7 @@ fn discover_with(model_dir: &Path, profiles: &profiles::Profiles) -> Result<BTre
         for (id, models) in &mut result {
             if !matches_file(id, Path::new(&file), profiles)
                 || (id == LLAMA_CPP && profiles.get(&file).is_some())
+                || check_shards(id, &file, None).is_err()
             {
                 continue;
             }
@@ -126,6 +154,7 @@ fn discover_with(model_dir: &Path, profiles: &profiles::Profiles) -> Result<BTre
 }
 
 fn profile_model(dir: &Path, profile: &profiles::Profile) -> Option<ModelInfo> {
+    check_shards(LLAMA_CPP, &profile.file, None).ok()?;
     let path = profiles::resolve(dir, &profile.file).ok()?;
     let draft_present = profile.draft.as_ref().map(|d| profiles::resolve(dir, &d.file).is_ok());
     let projector_present = profile.projector.as_ref().map(|p| profiles::resolve(dir, p).is_ok());
@@ -196,7 +225,7 @@ mod tests {
         let catalog = discover(&dir).unwrap();
         assert_eq!(catalog[LLAMA_CPP].len(), 1);
         assert_eq!(catalog[LLAMA_CPP][0].draft_present, Some(true));
-        assert!(!accepts(LLAMA_CPP, Path::new(draft)));
+        assert!(validate_model(LLAMA_CPP, draft, &dir).is_err());
         fs::remove_dir_all(dir).unwrap();
     }
 
@@ -296,6 +325,47 @@ mod tests {
         fs::write(&path, &bytes[..80]).unwrap();
         assert_eq!(basalt_drafters(&path), None);
         fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn discovery_and_launch_agree_on_split_files() {
+        let folder = tempfile::tempdir().unwrap();
+        let dir = folder.path();
+        for ext in ["GGUF", "INFERNIX", "NINFER"] {
+            for stem in ["mix-v2-00001-of-00002", "mix-v2-00002-of-00002", "series-2-of-3"] {
+                fs::write(dir.join(format!("{stem}.{ext}")), []).unwrap();
+            }
+        }
+        let catalog = discover(dir).unwrap();
+        for (id, ext) in [
+            (LLAMA_CPP, "GGUF"),
+            (INFERNIX, "INFERNIX"),
+            (INFERNIX, "NINFER"),
+            (NINFER, "NINFER"),
+        ] {
+            for (stem, expected) in [
+                ("mix-v2-00001-of-00002", true),
+                ("mix-v2-00002-of-00002", id == NINFER),
+                ("series-2-of-3", true),
+            ] {
+                let file = format!("{stem}.{ext}");
+                assert_eq!(catalog[id].iter().any(|m| m.file == file), expected, "{id} {file}");
+                assert_eq!(validate_model(id, &file, dir).is_ok(), expected, "{id} {file}");
+            }
+        }
+    }
+
+    #[test]
+    fn explicit_profiles_cannot_reintroduce_later_shards() {
+        let folder = tempfile::tempdir().unwrap();
+        let dir = folder.path();
+        fs::create_dir(dir.join("nested")).unwrap();
+        fs::write(dir.join("nested/model-00002-of-00002.gguf"), []).unwrap();
+        let file = dir.join("profiles.json");
+        fs::write(&file, r#"{"version":1,"models":[{"file":"nested/model-00002-of-00002.gguf"}]}"#).unwrap();
+        let profiles = profiles::Profiles::load(Some(&file));
+        assert!(profiles.get("nested/model-00002-of-00002.gguf").is_some());
+        assert!(discover_with(dir, &profiles).unwrap()[LLAMA_CPP].is_empty());
     }
 
     #[test]

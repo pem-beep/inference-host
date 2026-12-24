@@ -79,21 +79,7 @@ pub fn build(paths: &AppPaths, preset: &Preset) -> Result<LaunchPlan, String> {
     if profile.is_some() {
         profiles::resolve(&paths.model_dir, &runtime.model)?;
     }
-    let split_model = match runtime.backend.as_str() {
-        INFERNIX => Some("infernix"),
-        LLAMA_CPP => Some("gguf"),
-        _ => None,
-    };
-    if let Some(ext) = split_model
-        && model.extension().is_some_and(|e| e.eq_ignore_ascii_case(ext))
-    {
-        check_shards(&runtime.model, &paths.model_dir)?;
-    }
-
-    if !crate::model_catalog::accepts(&runtime.backend, Path::new(&runtime.model)) {
-        return Err(format!("{} cannot start from {}. Select a compatible model in Models.",
-            runtime.backend, runtime.model));
-    }
+    crate::model_catalog::validate_model(&runtime.backend, &runtime.model, &paths.model_dir)?;
 
     match runtime.backend.as_str() {
         NINFER => {
@@ -104,32 +90,6 @@ pub fn build(paths: &AppPaths, preset: &Preset) -> Result<LaunchPlan, String> {
         INFERNIX => infernix_plan(paths, preset),
         id => crate::engines::server_plan(paths, id, &model, preset),
     }
-}
-
-// Only recognize the standard five-digit split convention. Never inspect weight contents.
-fn check_shards(file: &str, dir: &Path) -> Result<(), String> {
-    let Some((stem, ext)) = file.rsplit_once('.') else { return Ok(()) };
-    let Some((prefix, count)) = stem.rsplit_once("-of-") else { return Ok(()) };
-    let Some((base, index)) = prefix.rsplit_once('-') else { return Ok(()) };
-    if ![index, count].iter().all(|s| s.len() == 5 && s.bytes().all(|b| b.is_ascii_digit())) {
-        return Ok(());
-    }
-    let count: u32 = count.parse().unwrap();
-    if count < 2 {
-        return Ok(());
-    }
-    if index != "00001" {
-        return Err(format!("Select the first model shard: {base}-00001-of-{count:05}.{ext}"));
-    }
-    // Bound filesystem work on untrusted filenames. Include the last shard even for huge sets.
-    const MAX_SHARD_CHECKS: usize = 128;
-    for i in (2..count).take(MAX_SHARD_CHECKS - 2).chain(std::iter::once(count)) {
-        let name = format!("{base}-{i:05}-of-{count:05}.{ext}");
-        if !dir.join(&name).is_file() {
-            return Err(format!("Missing model shard: {name}. Place all parts in the same folder."));
-        }
-    }
-    Ok(())
 }
 
 fn require_server(path: &Path, key: &str) -> Result<(), String> {
