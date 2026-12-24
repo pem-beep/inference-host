@@ -3,6 +3,9 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 use tokio::process::Command;
 
+#[cfg(windows)]
+mod windows;
+
 pub(crate) fn hidden_command(program: impl AsRef<std::ffi::OsStr>) -> Command {
     #[cfg(windows)]
     {
@@ -41,7 +44,7 @@ pub fn test_executable(path: impl AsRef<Path>) {
 pub struct NativeProcess {
     pid: u32,
     program: String,
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", windows))]
     #[serde(default)]
     identity: Option<String>,
 }
@@ -51,10 +54,13 @@ impl NativeProcess {
         #[cfg(target_os = "linux")]
         let identity =
             Some(linux::identity(pid).ok_or("Cannot verify the new server process group")?);
+        #[cfg(windows)]
+        let identity = Some(windows::identity(pid)
+            .ok_or("Cannot verify the new Windows server process")?.1);
         Ok(Self {
             pid,
             program,
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", windows))]
             identity,
         })
     }
@@ -114,7 +120,7 @@ mod linux {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", windows)))]
 impl NativeProcess {
     pub async fn matches(&self) -> bool {
         let expected = Path::new(&self.program)
