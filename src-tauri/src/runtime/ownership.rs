@@ -25,9 +25,10 @@ pub(super) enum SavedOwner {
 }
 
 impl SavedOwner {
-    pub(super) async fn is_running(&self) -> bool {
+    // A temporary Docker daemon failure is not evidence of a container exit.
+    pub(super) async fn is_running(&self) -> Option<bool> {
         match self {
-            Self::Native(process) => process.matches().await,
+            Self::Native(process) => Some(process.matches().await),
             Self::Docker { container } => container_running(container).await,
         }
     }
@@ -55,15 +56,34 @@ async fn remove_container(container: &str) -> Result<(), String> {
     Ok(())
 }
 
-async fn container_running(container: &str) -> bool {
-    let Ok(output) = hidden_command("docker")
-        .args(["inspect", "--format", "{{.State.Running}}", container])
-        .output()
+async fn container_running(container: &str) -> Option<bool> {
+    let mut command = hidden_command("docker");
+    command.kill_on_drop(true).args([
+        "container",
+        "inspect",
+        "--format",
+        "{{.State.Running}}",
+        container,
+    ]);
+    let output = tokio::time::timeout(std::time::Duration::from_secs(3), command.output())
         .await
-    else {
-        return false;
-    };
-    output.status.success() && String::from_utf8_lossy(&output.stdout).trim() == "true"
+        .ok()?
+        .ok()?;
+    inspection(
+        output.status.success(),
+        &String::from_utf8_lossy(&output.stdout),
+        &String::from_utf8_lossy(&output.stderr),
+    )
+}
+
+fn inspection(success: bool, stdout: &str, stderr: &str) -> Option<bool> {
+    if success {
+        stdout.trim().parse().ok()
+    } else if stderr.contains("No such container") || stderr.contains("No such object") {
+        Some(false)
+    } else {
+        None
+    }
 }
 
 pub(super) fn read_saved(path: &Path) -> Result<Option<SavedRuntime>, String> {
@@ -95,6 +115,21 @@ pub(super) fn remove_saved(path: &Path) {
 #[cfg(test)]
 mod ownership_tests {
     use super::*;
+    #[test]
+    fn distinguish_container_exit_from_a_failed_check() {
+        assert_eq!(inspection(true, "true\n", ""), Some(true));
+        assert_eq!(inspection(true, "false", ""), Some(false));
+        assert_eq!(
+            inspection(false, "", "Error: No such container: fixture"),
+            Some(false)
+        );
+        assert_eq!(
+            inspection(false, "", "Cannot connect to the Docker daemon"),
+            None
+        );
+        assert_eq!(inspection(true, "", ""), None);
+    }
+
     #[test]
     fn windows_native_state_preserves_the_flat_wire_format() {
         let legacy = r#"{"kind":"native","pid":42,"program":"server.exe"}"#;
