@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { activeBackend, initialHidden, visibleData } from "./ManageEngines";
 import { servedModels } from "./clientConfigs";
+import { displayCommand } from "./commandDisplay";
 import { deletePreset, loadBootstrap, previewLaunch, refreshRuntime, savePreset, startRuntime, stopRuntime } from "./api";
 import { defaultRuntime } from "./runtimeSettings";
 import { useLaunchCheck } from "./useLaunchCheck";
@@ -84,8 +85,7 @@ export function useRuntime() {
   const inspect = async () => {
     if (!preset) return;
     await runAction(async () => {
-      const plan = await previewLaunch(preset);
-      return [plan.program, ...plan.args].join(" ");
+      return displayCommand(await previewLaunch(preset));
     });
   };
 

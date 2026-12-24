@@ -1,14 +1,8 @@
 import { useRef, useState } from "react";
 import { installEngine, previewEngineImport } from "./api";
 import { Glyph } from "./Glyph";
+import { argument, displayCommand } from "./commandDisplay";
 import type { EngineControl, EngineImportPreview } from "./types";
-
-// Show the boundaries of arguments with spaces, quotes or control characters.
-function argument(value: string) {
-  if (/^[\w./:@+-]+$/.test(value)) return value;
-  return JSON.stringify(value).replace(/\p{Bidi_Control}/gu,
-    char => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
-}
 
 function controlArgument(control: EngineControl) {
   if (control.type === "boolean") return "· switch";
@@ -39,7 +33,7 @@ export function ImportReview({ preview }: { preview: EngineImportPreview }) {
     <div>
       <strong>Sample launch</strong>
       <p>Uses example paths and default settings. Nothing runs during import.</p>
-      <pre>{[plan.program, ...plan.args].map(argument).join(" ")}</pre>
+      <pre>{displayCommand(plan)}</pre>
       {plan.workingDir && <p>Working directory · <code>{plan.workingDir}</code></p>}
     </div>
     {optional.length > 0 && <div>
