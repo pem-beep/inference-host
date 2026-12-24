@@ -9,7 +9,7 @@ use std::sync::Mutex;
 pub struct Draft {
     tab: String,
     preset: Preset,
-    started_at: Option<String>,
+    launch_id: Option<u64>,
 }
 
 #[derive(Default)]
@@ -57,7 +57,7 @@ mod tests {
     fn only_the_latest_edit_from_the_current_window_survives() {
         let draft = |name: &str| -> Draft {
             serde_json::from_value(serde_json::json!({
-                "startedAt": null, "tab": "models",
+                "launchId": 7, "tab": "models",
                 "preset": {
                     "schemaVersion": 1, "name": name,
                     "runtime": {
@@ -78,6 +78,7 @@ mod tests {
         let second = session.open();
         let restored = second.draft.unwrap();
         assert_eq!(restored.tab, "models");
+        assert_eq!(restored.launch_id, Some(7));
         let selected = restored.preset;
         assert_eq!(selected.name, "latest");
         assert_eq!(selected.runtime.controls["threads"], 8);

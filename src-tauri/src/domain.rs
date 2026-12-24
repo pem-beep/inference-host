@@ -96,6 +96,8 @@ pub struct Preset {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RuntimeStatus {
+    /// In-memory launch generation, independent of the model being edited.
+    pub launch_id: Option<u64>,
     pub phase: String,
     pub backend: Option<String>,
     pub model: Option<String>,
@@ -109,6 +111,7 @@ pub struct RuntimeStatus {
 impl Default for RuntimeStatus {
     fn default() -> Self {
         Self {
+            launch_id: None,
             phase: "stopped".into(),
             backend: None,
             model: None,

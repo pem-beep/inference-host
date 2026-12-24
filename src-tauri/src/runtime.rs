@@ -125,6 +125,7 @@ impl RuntimeSupervisor {
             inner.generation = inner.generation.wrapping_add(1);
             inner.logs.clear();
             inner.status = RuntimeStatus {
+                launch_id: Some(inner.generation),
                 phase: "starting".into(),
                 backend: Some(preset.runtime.backend.clone()),
                 model: Some(preset.runtime.model.clone()),
@@ -218,6 +219,7 @@ impl RuntimeSupervisor {
                 generation,
                 app,
                 RuntimeStatus {
+                    launch_id: Some(generation),
                     phase: "ready".into(),
                     backend: Some(preset.runtime.backend.clone()),
                     model: Some(preset.runtime.model.clone()),
@@ -357,6 +359,7 @@ impl RuntimeSupervisor {
             generation,
             app,
             RuntimeStatus {
+                launch_id: Some(generation),
                 phase: "failed".into(),
                 backend: current.backend,
                 model: current.model,

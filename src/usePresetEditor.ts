@@ -8,7 +8,7 @@ import {
 import type { BootstrapData, GenerationSettings, Preset, RuntimeSettings, RuntimeStatus } from "./types";
 
 // Own the editable values separately from the active server's settings.
-export function usePresetEditor(data: BootstrapData | null, startedAt: RuntimeStatus["startedAt"]) {
+export function usePresetEditor(data: BootstrapData | null, launchId: RuntimeStatus["launchId"]) {
   const [tab, setTab] = useState<Tab>("control");
   const [runtime, setRuntime] = useState<RuntimeSettings | null>(null);
   const [generation, setGeneration] =
@@ -21,8 +21,8 @@ export function usePresetEditor(data: BootstrapData | null, startedAt: RuntimeSt
     if (session?.draft && Object.hasOwn(tabs, session.draft.tab)) setTab(session.draft.tab);
     const restored = settingsForStatus(catalog, status, session?.draft);
     setRuntime(normalizeRuntime(restored.runtime));
-    if (restored.generation) setGeneration(restored.generation);
-    if (restored.name) setPresetName(restored.name);
+    setGeneration(restored.generation ?? generationDefaults);
+    setPresetName(restored.name ?? "");
   }
 
   function apply(preset: Preset) {
@@ -36,7 +36,7 @@ export function usePresetEditor(data: BootstrapData | null, startedAt: RuntimeSt
   const remember = useEffectEvent((preset: Preset) => {
     const current = editor.current;
     if (!current) return;
-    void rememberEditor(current.epoch, ++current.revision, { tab, preset, startedAt })
+    void rememberEditor(current.epoch, ++current.revision, { tab, preset, launchId })
       .catch(() => { /* Keep the previous valid draft during incomplete numeric edits. */ });
   });
   useEffect(() => {
