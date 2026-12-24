@@ -53,6 +53,15 @@ fn editor_presets_plan_without_launching() {
         };
         let normal = plan(false);
         let quiet = plan(true);
+        // The setup skill must round-trip through the same planner as the UI.
+        let file = paths.data_dir.join("new-preset.json");
+        let mut imported = preset.clone();
+        imported.name = "Skill import".into();
+        std::fs::write(&file, serde_json::to_vec(&imported).unwrap()).unwrap();
+        let output = super::preview::add_preset(&file).unwrap();
+        let result: serde_json::Value = serde_json::from_str(&output).unwrap();
+        assert_eq!(result["plan"], serde_json::to_value(&normal).unwrap());
+        assert!(super::preview::add_preset(&file).is_err());
         let (kind, target) = if definition.docker.is_some() {
             assert_eq!(normal.program, "docker");
             let mut expected = normal.args.clone();

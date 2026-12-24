@@ -1,5 +1,5 @@
-//! Preview the actual argument vector without opening a model, probing an
-//! executable, reading machine settings or contacting Docker.
+//! Template and offline preview use only built-ins. Explicit imports use
+//! the configured machine paths. None of these commands start a server.
 use super::{Engine, registry::Registry};
 use crate::domain::{GenerationSettings, LaunchPlan, Preset, RuntimeSettings};
 use serde::Serialize;
@@ -12,6 +12,7 @@ pub(crate) struct Preview {
     pub id: String,
     pub(super) engine: Engine,
     plan: LaunchPlan,
+    preset: Preset,
     pub warnings: Vec<String>,
 }
 
@@ -95,12 +96,29 @@ pub(super) fn preview(registry: &Registry, source: &str) -> Result<Preview, Stri
         id,
         engine,
         plan,
+        preset,
         warnings,
     })
 }
 
-/// Standalone checks are reproducible on machines with different local engines.
-pub fn check_engine(path: &Path) -> Result<String, String> {
+pub fn engine_template(id: &str, docker: bool) -> Result<String, String> {
+    let example = if docker {
+        include_str!("../../../examples/engines/docker.json")
+    } else {
+        include_str!("../../../examples/engines/example.json")
+    };
+    let mut json: serde_json::Value = serde_json::from_str(example).expect("Invalid example");
+    json["id"] = id.into();
+    if !docker {
+        let key = id.to_ascii_uppercase().replace(['.', '-'], "_");
+        json["engine"]["cli"]["env"] = format!("{key}_SERVER").into();
+    }
+    let source = json.to_string();
+    preview(&Registry::builtins(), &source)?;
+    serde_json::to_string_pretty(&json).map_err(|e| e.to_string())
+}
+
+fn read_json(path: &Path) -> Result<String, String> {
     if !path.is_file() {
         return Err(format!("Choose a JSON file: {}", path.display()));
     }
@@ -108,13 +126,115 @@ pub fn check_engine(path: &Path) -> Result<String, String> {
     File::open(path)
         .and_then(|f| f.take(MAX_BYTES as u64 + 1).read_to_string(&mut source))
         .map_err(|e| format!("{}: {e}", path.display()))?;
-    let sample = preview(&Registry::builtins(), &source)?;
+    if source.len() > MAX_BYTES {
+        return Err("Choose a JSON file of 256 KiB or less.".into());
+    }
+    Ok(source)
+}
+
+pub fn check_engine(path: &Path) -> Result<String, String> {
+    let sample = preview(&Registry::builtins(), &read_json(path)?)?;
     serde_json::to_string_pretty(&sample).map_err(|e| e.to_string())
+}
+
+fn offline_paths() -> Result<crate::settings::AppPaths, String> {
+    let paths = crate::settings::load();
+    if paths
+        .runtime_state
+        .try_exists()
+        .map_err(|e| e.to_string())?
+    {
+        return Err("Stop the runtime and quit Inference Host before importing.".into());
+    }
+    Ok(paths)
+}
+
+pub fn add_engine(path: &Path) -> Result<String, String> {
+    offline_paths()?;
+    let source = read_json(path)?;
+    let sample = super::installed::inspect(&source)?;
+    if !sample.warnings.is_empty() {
+        return Err(format!(
+            "{} Review in Engines → Add engine.",
+            sample.warnings.join(" ")
+        ));
+    }
+    super::installed::update(super::installed::Change::Add(&source))?;
+    Ok(serde_json::json!({ "added": sample.id, "restartRequired": true }).to_string())
+}
+
+pub fn add_preset(path: &Path) -> Result<String, String> {
+    let source = read_json(path)?;
+    let preset: Preset = serde_json::from_str(source.trim_start_matches('\u{feff}'))
+        .map_err(|e| format!("Invalid preset: {e}"))?;
+    if preset.schema_version != 1 || preset.name.trim().is_empty() || preset.runtime.context == 0 {
+        return Err("Use a version 1 preset with a name and positive context.".into());
+    }
+    let paths = offline_paths()?;
+    let runtime = &preset.runtime;
+    let models = crate::model_catalog::discover(&paths.model_dir)?;
+    let model = models
+        .get(&runtime.backend)
+        .and_then(|entries| entries.iter().find(|m| m.file == runtime.model))
+        .ok_or("Choose a model listed for this engine in Models.")?;
+    if model.id != runtime.model_id {
+        return Err(format!(
+            "Set runtime.modelId to {:?} for this file.",
+            model.id
+        ));
+    }
+    let quiet = paths.data_dir.join("no-logs").try_exists().unwrap_or(true);
+    let plan = crate::command_builder::launch(&paths, &preset, quiet)?;
+    crate::preset_store::PresetStore::new(paths.data_dir).add(&preset)?;
+    Ok(serde_json::json!({ "added": preset.name, "plan": plan }).to_string())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
+
+    #[test]
+    fn template_and_preset_match_the_selected_engine() {
+        for docker in [false, true] {
+            let text = engine_template("My.Engine-2", docker).unwrap();
+            let sample = preview(&Registry::builtins(), &text).unwrap();
+            let cli = sample.engine.cli.unwrap();
+            assert_eq!(cli.docker.is_some(), docker);
+            assert_eq!(cli.env, if docker { "" } else { "MY_ENGINE_2_SERVER" });
+            assert_eq!(sample.preset.runtime.backend, "My.Engine-2");
+            assert_eq!(sample.preset.runtime.context, 8192);
+            assert_eq!(sample.preset.runtime.model, "Example model.gguf");
+        }
+        assert!(engine_template("bad/name", false).is_err());
+        assert!(engine_template("LLAMA.CPP", true).is_err());
+    }
+
+    #[test]
+    fn adding_a_preset_preserves_existing_entries_and_rejects_conflicts() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = crate::preset_store::PresetStore::new(dir.path().into());
+        let file = dir.path().join("presets.json");
+        let text = engine_template("TestEngine", false).unwrap();
+        let mut preset = preview(&Registry::builtins(), &text).unwrap().preset;
+        store.add(&preset).unwrap();
+        let mut existing = serde_json::to_value(&preset).unwrap();
+        existing["future"] = true.into();
+        fs::write(&file, format!("[{existing}]")).unwrap();
+        assert!(store.add(&preset).is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), format!("[{existing}]"));
+        preset.name = "Second".into();
+        store.add(&preset).unwrap();
+        assert_eq!(store.load().unwrap().len(), 2);
+        assert!(
+            fs::read_to_string(&file)
+                .unwrap()
+                .contains(&existing.to_string())
+        );
+        fs::write(&file, "broken").unwrap();
+        assert!(store.add(&preset).is_err());
+        assert_eq!(fs::read_to_string(file).unwrap(), "broken");
+    }
 
     #[test]
     fn sample_uses_the_launch_planner_and_editor_defaults() {

@@ -18,7 +18,7 @@ mod setup;
 mod strata;
 mod tray;
 
-pub use engines::preview::check_engine;
+pub use engines::preview::{add_engine, add_preset, check_engine, engine_template};
 
 use domain::{
     BootstrapData, LaunchPlan, Preset, RuntimeStatus,
