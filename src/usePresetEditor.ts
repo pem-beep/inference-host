@@ -32,6 +32,11 @@ export function usePresetEditor(data: BootstrapData | null, launchId: RuntimeSta
     setPresetName(preset.name);
   }
 
+  function editRuntime(next: RuntimeSettings) {
+    if (next.backend !== runtime?.backend || next.model !== runtime.model) setPresetName("");
+    setRuntime(next);
+  }
+
   // Send edits only. Status and telemetry updates must not write to the draft.
   const remember = useEffectEvent((preset: Preset) => {
     const current = editor.current;
@@ -59,7 +64,7 @@ export function usePresetEditor(data: BootstrapData | null, launchId: RuntimeSta
   // Renaming a preset must not restart the launch check.
   const preset = draft && { ...draft, name: presetName.trim() || draft.name };
   return {
-    tab, setTab, runtime, setRuntime, generation, setGeneration, presetName, setPresetName,
+    tab, setTab, runtime, setRuntime: editRuntime, generation, setGeneration, presetName, setPresetName,
     draft, preset, restore, apply,
   };
 }

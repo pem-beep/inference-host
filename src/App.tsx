@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { defaultRuntime, needsSetup } from "./runtimeSettings";
+import { defaultRuntime, needsSetup, selectRuntimeModel } from "./runtimeSettings";
 import { Setup } from "./Setup";
 import { RuntimeTab } from "./RuntimeTab";
 import { TabBar } from "./TabBar";
@@ -130,15 +130,7 @@ export default function App() {
         status={status}
         logs={logs}
         onSelect={(backend, file) => {
-          if (runtime.backend === backend && runtime.model === file) {
-            setTab("runtime");
-            return;
-          }
-          const model = data.models[backend].find((item) => item.file === file);
-          const selected = defaultRuntime(data, backend, model);
-          if (runtime.backend === backend) selected.controls = runtime.controls;
-          controller.setRuntime(selected);
-          controller.setPresetName("");
+          controller.setRuntime(selectRuntimeModel(data, runtime, backend, file));
           setTab("runtime");
         }}
         onDockerInventory={setDockerNames}

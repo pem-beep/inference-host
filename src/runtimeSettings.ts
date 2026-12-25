@@ -254,6 +254,25 @@ export function defaultRuntime(
   return runtime;
 }
 
+// Runtime and the catalog must produce the same draft for the same selection.
+export function selectRuntimeModel(
+  data: BootstrapData, current: RuntimeSettings, backend: Backend, file: string, reapply = false,
+): RuntimeSettings {
+  if (!reapply && current.backend === backend && current.model === file) return current;
+  const model = data.models[backend]?.find(item => item.file === file);
+  if (!model) return current;
+  if (current.backend !== backend) return defaultRuntime(data, backend, model);
+  const unprofiled = backend === "llama.cpp" ? { ...current, spec: "none", vision: false } : current;
+  return {
+    ...(model.runtimeDefaults ?? unprofiled),
+    generationOverrides: current.generationOverrides,
+    controls: current.controls,
+    kvPool: current.kvPool,
+    model: model.file,
+    modelId: model.id,
+  };
+}
+
 const allEfforts: GenerationSettings["reasoningEffort"][] = ["none", "low", "medium", "high", "xhigh"];
 
 export function generationEffortsFor(capability?: BackendCapability) {
