@@ -5,7 +5,7 @@ use crate::domain::KvPool;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(untagged)]
 pub(super) enum Argument {
     Token(Token),
@@ -70,6 +70,11 @@ impl GenerationToken {
     }
 }
 
+pub(super) fn valid_flag(flag: &str) -> bool {
+    flag.starts_with('-') && !flag.trim_start_matches('-').is_empty()
+        && !flag.contains(['{', '}', '=']) && !flag.contains(char::is_whitespace) && !flag.contains(char::is_control)
+}
+
 impl Cli {
     pub(super) fn binds_session_context(&self) -> bool {
         self.binds(Token::Context) || (self.binds(Token::TotalContext) && self.binds(Token::Concurrency))
@@ -100,9 +105,7 @@ impl Cli {
         let pool = self.kv_pool_flag.iter().map(|flag| (flag, "cli.kvPoolFlag"));
         let custom = self.controls.iter().map(|control| (&control.flag, "cli.controls"));
         for (flag, field) in optional.chain(pool).chain(custom) {
-            if !flag.starts_with('-') || flag.trim_start_matches('-').is_empty()
-                || flag.contains(['{', '}', '=']) || flag.contains(char::is_whitespace) || flag.contains(char::is_control)
-            {
+            if !valid_flag(flag) {
                 return Err(format!("{field} requires a single flag"));
             }
             if !flags.insert(flag.as_str()) {

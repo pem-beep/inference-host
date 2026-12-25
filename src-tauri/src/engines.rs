@@ -44,7 +44,7 @@ pub struct Cli {
     controls: Vec<controls::Control>,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
 pub enum Metrics {
     #[serde(rename = "basalt")]
     Basalt,
@@ -160,6 +160,7 @@ pub(crate) mod docker;
 pub(crate) mod installed;
 pub(crate) mod preview;
 mod registry;
+mod updates;
 pub(crate) use registry::{installed_ids, registry, warnings};
 
 /// Only expose engine paths. Never serialize client settings or arbitrary env values.
