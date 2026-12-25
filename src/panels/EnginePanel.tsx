@@ -5,6 +5,7 @@ import {
   defaultRuntime,
   formatTokens,
   kvCapacities,
+  selectRuntimeModel,
   speculationSetting,
 } from "../runtimeSettings";
 import type { BootstrapData, RuntimeSettings } from "../types";
@@ -50,18 +51,8 @@ export function EnginePanel({
   const staleKv = !capability.kvTypes.includes(runtime.kvType);
   const staleSpec = !llama && !!runtime.spec && !specOptions.includes(runtime.spec);
 
-  const selectModel = (file: string) => {
-    const model = models.find((item) => item.file === file);
-    if (model)
-      onRuntimeChange({
-        ...(model.runtimeDefaults ?? (llama ? { ...runtime, spec: "none", vision: false } : runtime)),
-        generationOverrides: runtime.generationOverrides,
-        controls: runtime.controls,
-        kvPool: runtime.kvPool,
-        model: model.file,
-        modelId: model.id,
-      });
-  };
+  const selectModel = (file: string, reapply = false) =>
+    onRuntimeChange(selectRuntimeModel(data, runtime, runtime.backend, file, reapply));
 
   return (
     <Panel number="01" title="Engine settings">
@@ -118,7 +109,7 @@ export function EnginePanel({
         </select>
         {llama && selected && (fastChanged || selected.id !== runtime.modelId) && <small>
           {fastChanged ? "FastMTP profile changed." : `Saved model ID · ${runtime.modelId}`}{" "}
-          <button type="button" className="generation-reset" onClick={() => selectModel(selected.file)}>
+          <button type="button" className="generation-reset" onClick={() => selectModel(selected.file, true)}>
             Apply current model defaults
           </button>
         </small>}

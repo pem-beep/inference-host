@@ -5,6 +5,7 @@ import example from "../examples/engines/example.json" with { type: "json" };
 import { engineIds, previewCapabilities } from "../src/engines.ts";
 import {
   defaultRuntime,
+  selectRuntimeModel,
   needsSetup,
   enginePathKey,
   generationEffortsFor,
@@ -219,6 +220,26 @@ function hostData() {
   models.Example.push({ id: "test", file: "test.gguf", backend: "Example" });
   return { models, capabilities };
 }
+
+test("model changes preserve same-engine edits and only apply a profile on a new selection or explicit reset", () => {
+  const data = hostData();
+  const backend = "llama.cpp";
+  const current = { ...defaultRuntime(data, backend), model: "a.gguf", modelId: "saved",
+    spec: "fastMtp", vision: true, context: 8192, controls: { threads: 4 }, generationOverrides: ["{topP}"] };
+  const select = (file, reapply) => selectRuntimeModel(data, current, backend, file, reapply);
+  data.models[backend] = [
+    { file: "a.gguf", id: "new" }, { file: "b.gguf", id: "b" },
+    { file: "c.gguf", id: "c", runtimeDefaults: { ...defaultRuntime(data, backend), context: 4096 } },
+  ];
+  assert.equal(select("a.gguf"), current);
+  assert.equal(select("a.gguf", true).modelId, "new");
+  assert.equal(select("missing.gguf"), current);
+  assert.deepEqual(select("b.gguf"), { ...current, model: "b.gguf", modelId: "b", vision: false, spec: "none", kvPool: undefined });
+  assert.equal(select("c.gguf").context, 4096);
+  assert.deepEqual(select("c.gguf").controls, current.controls);
+  assert.deepEqual(select("c.gguf").generationOverrides, current.generationOverrides);
+  assert.deepEqual(selectRuntimeModel(data, current, "Example", "test.gguf"), defaultRuntime(data, "Example"));
+});
 
 test("a local engine appears in the picker and restores declared defaults", () => {
   const data = hostData();
