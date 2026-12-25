@@ -1,14 +1,22 @@
 //! Immutable startup snapshot shared by discovery, presets, preview and execution.
 use super::Engine;
+use crate::domain::{BASALT, INFERNIX, LLAMA_CPP, NINFER, STRATA};
 use serde::Deserialize;
 use std::{collections::BTreeMap, fs, path::Path, sync::LazyLock};
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Builtins {
-    version: u32,
-    engines: BTreeMap<String, Engine>,
+macro_rules! builtin {
+    ($id:ident, $file:literal) => {
+        ($id, $file, include_str!(concat!("../../../engines/", $file)))
+    };
 }
+
+const BUILTINS: &[(&str, &str, &str)] = &[
+    builtin!(NINFER, "ninfer.json"),
+    builtin!(INFERNIX, "infernix.json"),
+    builtin!(LLAMA_CPP, "llama.cpp.json"),
+    builtin!(STRATA, "strata.json"),
+    builtin!(BASALT, "basalt.json"),
+];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -21,6 +29,7 @@ struct LocalFile {
     engine: Engine,
 }
 
+#[derive(Default)]
 pub(super) struct Registry {
     pub(super) engines: BTreeMap<String, Engine>,
     installed: Vec<String>,
@@ -52,19 +61,15 @@ pub fn warnings() -> &'static [String] {
 
 impl Registry {
     pub(super) fn builtins() -> Self {
-        let data: Builtins = serde_json::from_str(include_str!("../../../src/engines.json"))
-            .expect("Malformed embedded engine registry");
-        assert_eq!(data.version, 1);
-        for (id, engine) in &data.engines {
-            engine
-                .validate(id)
-                .unwrap_or_else(|e| panic!("Embedded engine {id}: {e}"));
+        let mut registry = Self::default();
+        for &(expected, file, source) in BUILTINS {
+            let (id, engine) = registry
+                .parse(source)
+                .unwrap_or_else(|e| panic!("Embedded engine {file}: {e}"));
+            assert_eq!(id, expected, "Unexpected engine ID in {file}");
+            registry.engines.insert(id, engine);
         }
-        Self {
-            engines: data.engines,
-            installed: Vec::new(),
-            warnings: Vec::new(),
-        }
+        registry
     }
 
     // Preserve the precedence of built-ins and existing manual definitions.

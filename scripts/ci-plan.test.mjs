@@ -34,7 +34,7 @@ test("only frontend PRs can skip desktop builds", async () => {
   const pr = { GITHUB_EVENT_NAME: "pull_request" };
   const files = () => ["src/App.tsx", "src/styles.css", "index.html", "README.md", "docs/guide.png"];
   assert.equal((await plan(pr, { files })).mode, "frontend");
-  for (const path of ["src/engines.json", "src/api.ts", "src-tauri/build.rs", "package-lock.json", "unknown"]) {
+  for (const path of ["engines/basalt.json", "src/api.ts", "src-tauri/build.rs", "package-lock.json", "unknown"]) {
     assert.equal((await plan(pr, { files: () => [...files(), path] })).mode, "desktop");
   }
   assert.equal((await plan(pr, { files: () => [] })).mode, "desktop");

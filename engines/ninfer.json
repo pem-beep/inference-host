@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "id": "NInfer",
+  "engine": {
+    "defaultConcurrency": 2,
+    "summary": "Docker / .ninfer",
+    "kvTypes": ["int8", "bf16"], "defaultKvType": "int8",
+    "specOptions": ["none", "mtp", "dflash", "dflash2"], "defaultSpec": "dflash2",
+    "adapterArgs": [
+      ["--max-tokens", "{maxTokens}"], ["--temperature", "{temperature}"],
+      ["--top-k", "{topK}"], ["--top-p", "{topP}"], ["--min-p", "{minP}"],
+      ["--presence-penalty", "{presencePenalty}"], ["--frequency-penalty", "{frequencyPenalty}"]
+    ]
+  }
+}

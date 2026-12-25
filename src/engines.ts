@@ -1,7 +1,17 @@
-import registry from "./engines.json" with { type: "json" };
+import basalt from "../engines/basalt.json" with { type: "json" };
+import infernix from "../engines/infernix.json" with { type: "json" };
+import llama from "../engines/llama.cpp.json" with { type: "json" };
+import ninfer from "../engines/ninfer.json" with { type: "json" };
+import strata from "../engines/strata.json" with { type: "json" };
 import type { Backend, BackendCapability } from "./types";
 
-const engines = registry.engines;
+const engines = {
+  NInfer: ninfer.engine,
+  Infernix: infernix.engine,
+  "llama.cpp": llama.engine,
+  Strata: strata.engine,
+  Basalt: basalt.engine,
+};
 const builtins = Object.keys(engines) as (keyof typeof engines)[];
 
 // Preserve the built-in card order, followed by local definitions.
