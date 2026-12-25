@@ -74,14 +74,23 @@ export function useRuntime() {
   const save = async (expected: Preset | null) => {
     if (!preset) return;
     await updatePresets(
-      () => savePreset(preset, expected),
+      async () => {
+        const presets = await savePreset(preset, expected);
+        editor.setBaseline(preset);
+        return presets;
+      },
       `Saved ${preset.runtime.backend} configuration “${preset.name}”.`,
     );
   };
 
   const remove = (expected: Preset) =>
     updatePresets(
-      () => deletePreset(expected),
+      async () => {
+        const presets = await deletePreset(expected);
+        if (editor.baseline?.runtime.backend === expected.runtime.backend && editor.baseline.name === expected.name)
+          editor.setBaseline(null);
+        return presets;
+      },
       `Deleted ${expected.runtime.backend} configuration “${expected.name}”.`,
     );
 

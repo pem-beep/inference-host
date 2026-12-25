@@ -56,7 +56,8 @@ function PresetDetails({ data, preset, onClose, onApply }: { data: BootstrapData
   );
 }
 
-export function PresetsPanel({ data, backends, presets, presetName, onPresetNameChange, onSave, onRemove, onApply, runtime, generation, busy }: {
+export function PresetsPanel({ data, backends, presets, baseline, presetName, onPresetNameChange, onSave, onRemove, onApply, runtime, generation, busy }: {
+  baseline: Preset | null;
   data: BootstrapData;
   backends: Backend[];
   presets: Preset[]; presetName: string; onPresetNameChange: (name: string) => void; onSave: (expected: Preset | null) => void;
@@ -72,8 +73,9 @@ export function PresetsPanel({ data, backends, presets, presetName, onPresetName
   const existing = presets.find(
     (preset) => preset.runtime.backend === runtime.backend && preset.name === name,
   );
-  const implicitUpdate = !!existing && !presetName.trim();
-  const canSave = !busy && !!name && !implicitUpdate;
+  const expected = baseline?.runtime.backend === runtime.backend && baseline.name === name ? baseline : null;
+  const collision = !!existing && (!expected || !presetName.trim());
+  const canSave = !busy && !!name && !collision;
   return (
     <Panel number="03" title="Saved presets">
       <nav className="preset-folders" aria-label="Configuration folders">
@@ -93,14 +95,14 @@ export function PresetsPanel({ data, backends, presets, presetName, onPresetName
           event.preventDefault();
           if (!canSave) return;
           setFolder(runtime.backend);
-          onSave(existing ?? null);
+          onSave(expected);
         }}>
           <label className="preset-eyebrow" htmlFor="preset-name">Save to {runtime.backend}</label>
           <div className="preset-compose">
             <input id="preset-name" placeholder="Preset name" value={presetName} onChange={(event) => onPresetNameChange(event.target.value)} />
-            <button type="submit" className="primary" disabled={!canSave}>{existing && !implicitUpdate ? "Update" : "Save current"}</button>
+            <button type="submit" className="primary" disabled={!canSave}>{expected ? "Update" : "Save current"}</button>
           </div>
-          {implicitUpdate && <small role="status">A preset already uses this filename. Enter a new name or load the preset to update it.</small>}
+          {collision && <small role="status">A preset already uses this name. Enter a new name or load the preset to update it.</small>}
           {runtime.model && <button type="button" className="preset-suggest" onClick={() => onPresetNameChange(suggestion)}>Use suggested name</button>}
         </form>
       </div>

@@ -9,6 +9,7 @@ use std::sync::Mutex;
 pub struct Draft {
     tab: String,
     preset: Preset,
+    baseline: Option<Preset>,
     launch_id: Option<u64>,
 }
 
@@ -73,12 +74,15 @@ mod tests {
         let mut session = Session::default();
         let first = session.open();
         assert!(first.draft.is_none());
-        session.remember(first.epoch, 2, draft("latest"));
+        let mut edit = draft("latest");
+        edit.baseline = Some(draft("original").preset);
+        session.remember(first.epoch, 2, edit);
         session.remember(first.epoch, 1, draft("older"));
         let second = session.open();
         let restored = second.draft.unwrap();
         assert_eq!(restored.tab, "models");
         assert_eq!(restored.launch_id, Some(7));
+        assert_eq!(restored.baseline.unwrap().name, "original");
         let selected = restored.preset;
         assert_eq!(selected.name, "latest");
         assert_eq!(selected.runtime.controls["threads"], 8);
