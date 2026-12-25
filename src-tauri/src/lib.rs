@@ -197,7 +197,7 @@ async fn refresh_runtime(
     state: State<'_, AppState>,
 ) -> Result<RuntimeStatus, String> {
     let paths = state.paths.read().await;
-    state.runtime.refresh(&paths, app).await
+    state.runtime.reconnect(&paths, app).await
 }
 
 #[tauri::command]

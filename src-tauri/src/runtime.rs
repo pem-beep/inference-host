@@ -42,6 +42,7 @@ struct RuntimeInner {
     owned: Option<SavedOwner>,
     logs: LogBuffer,
     generation: u64,
+    retry_readiness: bool,
 }
 
 impl RuntimeInner {
@@ -50,6 +51,7 @@ impl RuntimeInner {
             return false;
         }
         self.owned = None;
+        self.retry_readiness = false;
         if self.status.phase == "stopping" {
             return false;
         }
@@ -65,7 +67,22 @@ impl RuntimeInner {
         {
             return false;
         }
+        self.retry_readiness = status.phase == "failed"
+            && self.status.phase == "starting"
+            && self.owned.is_some();
         self.status = status;
+        true
+    }
+
+    // Reuse the owner's generation and watcher. An exit during the identity
+    // check must win, and only one caller can resume a timed-out start.
+    fn resume_readiness(&mut self, generation: u64) -> bool {
+        if !self.retry_readiness || self.generation != generation || self.owned.is_none() {
+            return false;
+        }
+        self.retry_readiness = false;
+        self.status.phase = "starting".into();
+        self.status.message = "Checking the running server for the selected model.".into();
         true
     }
 }
@@ -284,6 +301,7 @@ impl RuntimeSupervisor {
                 return Ok(self.status().await);
             };
             inner.status.phase = "stopping".into();
+            inner.retry_readiness = false;
             inner.status.message = "Stopping runtime".into();
             owned
         };
@@ -293,9 +311,8 @@ impl RuntimeSupervisor {
         let result = owned.stop().await;
 
         let mut inner = self.inner.lock().await;
-        if let Err(error) = result
-            && inner.owned.is_some()
-        {
+        // The launcher can exit before all of its workers have stopped.
+        if let Err(error) = result {
             inner.status.phase = "failed".into();
             inner.status.message = format!("Could not stop runtime: {error}");
             let message = inner.status.message.clone();
@@ -350,7 +367,7 @@ impl RuntimeSupervisor {
             }
             sleep_until(deadline.min(Instant::now() + Duration::from_millis(250))).await;
         }
-        Err(format!("Runtime timed out after 120 seconds: {reason}."))
+        Err(format!("Runtime timed out after 120 seconds: {reason}. Select Reconnect to retry."))
     }
 
     async fn fail(&self, generation: u64, app: &AppHandle, message: String) {
@@ -417,6 +434,25 @@ mod tests {
         assert!(!inner.transition(1, ready()));
         assert!(inner.owned.is_some());
         assert!(inner.transition(2, ready()));
+    }
+
+    #[test]
+    fn only_one_retry_can_resume_a_timed_out_owner() {
+        let mut inner = owned("starting");
+        let failed = || RuntimeStatus { phase: "failed".into(), ..Default::default() };
+        assert!(inner.transition(2, failed()));
+        assert!(!inner.resume_readiness(1));
+        assert!(inner.resume_readiness(2));
+        assert!(!inner.resume_readiness(2));
+        assert!(inner.transition(2, ready()));
+        assert!(inner.owned.is_some());
+
+        let mut exited = owned("starting");
+        assert!(exited.transition(2, failed()));
+        assert!(exited.record_exit(2, "exited during identity check"));
+        assert!(!exited.resume_readiness(2));
+        assert!(!exited.transition(2, ready()));
+        assert!(!owned("failed").resume_readiness(2));
     }
 
     #[test]
