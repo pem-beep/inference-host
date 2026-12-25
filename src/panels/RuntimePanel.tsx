@@ -3,7 +3,7 @@ import { Performance } from "../Performance";
 import { contours, Glyph } from "../Glyph";
 import { useState } from "react";
 import { visibleLogLines } from "../logstats";
-import { formatTokens, kvSetting, speculationSetting } from "../runtimeSettings";
+import { kvSetting, runtimeBindings, speculationSetting } from "../runtimeSettings";
 import type { BootstrapData, RuntimeSettings, RuntimeStatus } from "../types";
 import type { useRuntime } from "../useRuntime";
 
@@ -49,6 +49,7 @@ export function RuntimePanel({
   const external = status.phase === "connected";
   const transitioning = status.phase === "starting" || status.phase === "stopping";
   const settings = stopped ? runtime : status.preset?.runtime;
+  const bound = runtimeBindings(settings && capabilities[settings.backend]);
   const model = settings
     ? models[settings.backend]?.find((entry) => entry.file === settings.model)
     : undefined;
@@ -77,8 +78,8 @@ export function RuntimePanel({
       {settings && (
         <dl className="runtime-metrics">
           <div><dt>Engine</dt><dd>{settings.backend}</dd></div>
-          <div><dt>Context</dt><dd>{settings.context.toLocaleString()} tokens</dd></div>
-          <div><dt>KV cache</dt><dd>{[settings.kvType.toUpperCase(), kvSetting(settings, capabilities[settings.backend])?.value].filter(Boolean).join(" · ")}</dd></div>
+          <div><dt>Context</dt><dd>{bound.context ? `${settings.context.toLocaleString()} tokens` : "Engine managed"}</dd></div>
+          <div><dt>KV cache</dt><dd>{[bound.kv && settings.kvType.toUpperCase(), kvSetting(settings, capabilities[settings.backend])?.value].filter(Boolean).join(" · ") || "Engine managed"}</dd></div>
           <div><dt>Speculation setting</dt><dd>{speculationSetting(settings, capabilities[settings.backend], model)}</dd></div>
           {settings.backend === "Basalt" && model?.acceleration &&
             <div><dt>Drafters in pack</dt><dd>{model.acceleration}</dd></div>}
@@ -102,7 +103,7 @@ export function RuntimePanel({
             <Glyph name="refresh" size={15} /> Reconnect
           </button>
           {(external || status.phase === "ready") && <ClientSetup
-            key={JSON.stringify([status.backend, status.model, status.startedAt])} status={status} />}
+            key={JSON.stringify([status.backend, status.model, status.startedAt])} status={status} contextBound={bound.context} />}
         </div>
       </div>
       {stopped && missingDockerSetup && (

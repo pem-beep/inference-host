@@ -10,7 +10,7 @@ const status = {
     generation: { maxTokens: 16384, token: "PRIVATE_KEY" },
   },
 };
-const info = connection(status, id);
+const info = connection(status, id, true);
 const render = label => recipes.find(recipe => recipe.label === label).render(info);
 
 test("every client uses only connection fields and supports unknown limits", () => {
@@ -19,22 +19,29 @@ test("every client uses only connection fields and supports unknown limits", () 
     const text = recipe.render(info);
     assert.ok(text.includes(id) && text.includes(endpoint), recipe.label);
     assert.doesNotMatch(text, /PRIVATE_|undefined/);
-    const external = recipe.render(connection(status, "another-model"));
+    const external = recipe.render(connection(status, "another-model", true));
     assert.doesNotMatch(external, /196608|16384|undefined|PRIVATE_|Example-35B/);
     assert.ok(external.includes("another-model"));
   }
 });
 
 test("external servers cannot inherit an old preset even with a matching id", () => {
-  const external = connection({ ...status, phase: "connected" }, id);
+  const external = connection({ ...status, phase: "connected" }, id, true);
   assert.equal(external.context, undefined);
   assert.equal(external.output, undefined);
 });
 
 test("model names cannot embed client substitutions or new config fields", () => {
   for (const name of ["", "bad\nfield", "!command", "$API_KEY", "{file:bad}", "bad\"name"]) {
-    assert.throws(() => connection(status, name), /alias/);
+    assert.throws(() => connection(status, name, true), /alias/);
   }
+});
+
+test("client limits require a context binding and cannot exceed the context", () => {
+  const unknown = connection(status, id, false);
+  for (const recipe of recipes) assert.doesNotMatch(recipe.render(unknown), /196608|16384/);
+  const small = { ...status.preset, runtime: { ...status.preset.runtime, context: 4096 } };
+  assert.equal(connection({ ...status, preset: small }, id, true).output, 4096);
 });
 
 test("portable and Pi configurations use exact model limits", () => {

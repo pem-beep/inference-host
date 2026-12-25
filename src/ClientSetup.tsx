@@ -3,17 +3,19 @@ import { connection, recipes, servedModels } from "./clientConfigs";
 import { Glyph } from "./Glyph";
 import type { RuntimeStatus } from "./types";
 
-export function ClientSetup({ status }: { status: RuntimeStatus }) {
+type ClientProps = { status: RuntimeStatus; contextBound: boolean };
+
+export function ClientSetup({ status, contextBound }: ClientProps) {
   const [open, setOpen] = useState(false);
   return <>
     <button type="button" className="connect-client" onClick={() => setOpen(true)}>
       <Glyph name="terminal" size={16} /> Connect client
     </button>
-    {open && <SetupDialog status={status} onClose={() => setOpen(false)} />}
+    {open && <SetupDialog status={status} contextBound={contextBound} onClose={() => setOpen(false)} />}
   </>;
 }
 
-function SetupDialog({ status, onClose }: { status: RuntimeStatus; onClose: () => void }) {
+function SetupDialog({ status, contextBound, onClose }: ClientProps & { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [recipe, setRecipe] = useState(recipes[0]);
   const [ids, setIds] = useState<string[]>([]);
@@ -59,17 +61,17 @@ function SetupDialog({ status, onClose }: { status: RuntimeStatus; onClose: () =
           </select>
         </label>
       </div>
-      <Snippet key={JSON.stringify([selected, recipe.label])} status={status} model={selected} recipe={recipe} />
+      <Snippet key={JSON.stringify([selected, recipe.label])} status={status} contextBound={contextBound} model={selected} recipe={recipe} />
     </>}
   </dialog>;
 }
 
-function Snippet({ status, model, recipe }: {
-  status: RuntimeStatus; model: string; recipe: typeof recipes[number];
+function Snippet({ status, contextBound, model, recipe }: ClientProps & {
+  model: string; recipe: typeof recipes[number];
 }) {
   const [feedback, setFeedback] = useState("");
   let info: ReturnType<typeof connection>;
-  try { info = connection(status, model); }
+  try { info = connection(status, model, contextBound); }
   catch (error) { return <p role="alert">{(error as Error).message}</p>; }
   const text = recipe.render(info);
   async function copy() {
@@ -88,7 +90,7 @@ function Snippet({ status, model, recipe }: {
     </div>
     <p className="client-hint">{recipe.hint} {recipe.placeholderKey ? "The key “local” is a placeholder." : ""}</p>
     <div className="runtime-actions client-actions">
-      <small aria-live="polite">{feedback || (info.context ? "Limits from the running preset" : "No matching preset · limits omitted")}</small>
+      <small aria-live="polite">{feedback || (info.context ? "Limits from the running preset" : "No verified preset limits · omitted")}</small>
       <button type="button" onClick={copy}>
         <Glyph name={feedback === "Copied" ? "check" : "copy"} size={15} /> Copy snippet
       </button>

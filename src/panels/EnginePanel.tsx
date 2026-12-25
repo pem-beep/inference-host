@@ -5,6 +5,7 @@ import {
   defaultRuntime,
   formatTokens,
   kvCapacities,
+  runtimeBindings,
   selectRuntimeModel,
   speculationSetting,
 } from "../runtimeSettings";
@@ -25,10 +26,9 @@ export function EnginePanel({
 }) {
   const backends = engineIds(data.capabilities);
   const cli = data.capabilities[runtime.backend].cli;
-  const uses = (...tokens: string[]) =>
-    !cli || tokens.some((token) => cli.args.includes(token));
   const models = data.models[runtime.backend];
   const capability = data.capabilities[runtime.backend];
+  const bound = runtimeBindings(capability);
   const budget = runtime.backend === "NInfer";
   const poolLimit = runtime.context * runtime.concurrency;
 
@@ -46,7 +46,7 @@ export function EnginePanel({
   const llama = runtime.backend === "llama.cpp";
   const fastChanged = llama && selected && (selected.runtimeDefaults?.spec === "fastMtp") !== (runtime.spec === "fastMtp");
   const dflash = llama && !fastChanged && (selected?.acceleration === "DFlash2" || runtime.spec === "dflash2");
-  const managed = !dflash && !uses("{spec}");
+  const managed = !dflash && !bound.spec;
   const specOptions = dflash ? ["none", "dflash2"] : capability.specOptions;
   const staleKv = !capability.kvTypes.includes(runtime.kvType);
   const staleSpec = !llama && !!runtime.spec && !specOptions.includes(runtime.spec);
@@ -123,10 +123,9 @@ export function EnginePanel({
         </p>
       )}
       <div className="field-grid">
-        <Field label="Context per session" badge="Restart">
+        {bound.context && <Field label="Context per session" badge="Restart">
           <select
             value={runtime.context}
-            disabled={!uses("{context}", "{totalContext}")}
             onChange={(event) => {
               const context = Number(event.target.value);
               onRuntimeChange({
@@ -145,11 +144,11 @@ export function EnginePanel({
               </option>
             ))}
           </select>
-        </Field>
-        <Field label="Concurrent slots" badge="Restart">
+        </Field>}
+        {(bound.slots || bound.multiplier) && <Field label={bound.multiplier ? "Context multiplier" : "Concurrent slots"} badge="Restart">
           <select
             value={runtime.concurrency}
-            disabled={runtime.backend === "Strata" || !uses("{concurrency}", "{totalContext}")}
+            disabled={runtime.backend === "Strata"}
             onChange={(event) =>
               onRuntimeChange({
                 ...runtime,
@@ -165,7 +164,7 @@ export function EnginePanel({
               ),
             )}
           </select>
-        </Field>
+        </Field>}
       </div>
       {(runtime.backend === "NInfer" || runtime.backend === "Infernix" ||
         (llama && (selected?.projectorPresent !== undefined || runtime.vision))) && (
@@ -192,10 +191,9 @@ export function EnginePanel({
           </small>
         </Field>
       )}
-      <Field label="KV cache precision" badge="Restart">
+      {(bound.kv || staleKv) && <Field label="KV cache precision" badge="Restart">
         <select
           value={runtime.kvType}
-          disabled={!uses("{kv}") && !staleKv}
           onChange={(event) =>
             onRuntimeChange({ ...runtime, kvType: event.target.value })
           }
@@ -209,7 +207,7 @@ export function EnginePanel({
         </select>
         {staleKv && <small role="alert">Choose a supported KV cache precision.</small>}
         {runtime.backend === "Infernix" && runtime.kvType === "vq2" && <small role="status">{vq2Warning}</small>}
-      </Field>
+      </Field>}
       {runtime.backend === "Infernix" && (
         <Field label="Token embeddings" badge="Restart">
           <select
