@@ -11,7 +11,7 @@ function summary(runtime: RuntimeSettings, generation: GenerationSettings, cap: 
     name && runtime.model.replace(/\.[^.]+$/, ""),
     bound.context && formatTokens(runtime.context) + (name ? "" : " context"),
     bound.kv && runtime.kvType.toUpperCase(),
-    runtime.spec && runtime.spec !== "none" && runtime.spec.toUpperCase(),
+    (bound.spec || runtime.backend === "llama.cpp") && runtime.spec && runtime.spec !== "none" && runtime.spec.toUpperCase(),
     generationBinding(runtime, cap, "maxTokens").destination !== "Saved only" &&
       formatTokens(generation.maxTokens) + (name ? " out" : " output"),
   ].filter(Boolean).join(name ? " · " : " / ") || runtime.model;

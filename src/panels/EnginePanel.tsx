@@ -30,7 +30,7 @@ export function EnginePanel({
   const capability = data.capabilities[runtime.backend];
   const bound = runtimeBindings(capability);
   const budget = runtime.backend === "NInfer";
-  const poolLimit = runtime.context * runtime.concurrency;
+  const poolLimit = bound.pool ? runtime.context * runtime.concurrency : undefined;
 
   function setCount(key: "kvPool" | "kvCapacity" | "contextCapacityGib", raw: string) {
     const value = Number(raw);
@@ -123,7 +123,7 @@ export function EnginePanel({
         </p>
       )}
       <div className="field-grid">
-        {bound.context && <Field label="Context per session" badge="Restart">
+        {(bound.context || bound.multiplier) && <Field label={bound.context ? "Context per session" : "Context base"} badge="Restart">
           <select
             value={runtime.context}
             onChange={(event) => {
@@ -236,21 +236,21 @@ export function EnginePanel({
               onChange={event => {
                 const mode = event.target.value;
                 onRuntimeChange({ ...runtime,
-                  kvPool: mode === "custom" ? runtime.context : mode === "full" ? "full" : undefined,
+                  kvPool: mode === "custom" ? (bound.pool ? runtime.context : 0) : mode === "full" ? "full" : undefined,
                 });
               }}>
               <option value="dynamic">Dynamic</option>
               <option value="custom">Reserve tokens</option>
-              <option value="full">Reserve all · {poolLimit.toLocaleString()} tokens</option>
+              <option value="full">Reserve all{poolLimit != null && ` · ${poolLimit.toLocaleString()} tokens`}</option>
             </select>
             {runtime.kvPool == null && <small>Grows and shrinks with active conversations.</small>}
             {runtime.kvPool === "full" && <small>Allocates every slot’s full context at launch. Requires enough free memory.</small>}
           </Field>
-          {typeof runtime.kvPool === "number" && <Field label="Reserved tokens" badge={`Up to ${poolLimit.toLocaleString()}`}>
+          {typeof runtime.kvPool === "number" && <Field label="Reserved tokens" badge={poolLimit == null ? "Engine limit" : `Up to ${poolLimit.toLocaleString()}`}>
             <input type="number" form="preset-save" required min={1} max={poolLimit} step={1}
               value={runtime.kvPool || ""} onChange={event => setCount("kvPool", event.target.value)} />
-            {runtime.kvPool < 1 || runtime.kvPool > poolLimit
-              ? <small role="alert">Enter 1 to {poolLimit.toLocaleString()} tokens across all slots.</small>
+            {runtime.kvPool < 1 || (poolLimit != null && runtime.kvPool > poolLimit)
+              ? <small role="alert">{poolLimit == null ? "Enter a positive token count." : `Enter 1 to ${poolLimit.toLocaleString()} tokens across all slots.`}</small>
               : <small>The pool can grow beyond this reservation.</small>}
           </Field>}
         </div> : cli && runtime.kvPool != null ? (

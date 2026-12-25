@@ -54,10 +54,13 @@ export const generationDefaults = defaults as GenerationSettings;
 export function runtimeBindings(cap?: BackendCapability) {
   const args = cap?.cli?.args;
   const sends = (token: string) => !!cap && (!args || args.includes(token));
+  const total = sends("{totalContext}");
+  const slots = sends("{concurrency}");
   return {
-    context: sends("{context}") || sends("{totalContext}"),
-    slots: sends("{concurrency}"),
-    multiplier: !!args?.includes("{totalContext}") && !sends("{concurrency}"),
+    context: sends("{context}") || (total && slots),
+    pool: total || (sends("{context}") && slots),
+    slots,
+    multiplier: total && !slots,
     kv: sends("{kv}"),
     spec: sends("{spec}"),
   };
