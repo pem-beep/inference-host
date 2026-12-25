@@ -71,6 +71,10 @@ impl GenerationToken {
 }
 
 impl Cli {
+    pub(super) fn binds_session_context(&self) -> bool {
+        self.binds(Token::Context) || (self.binds(Token::TotalContext) && self.binds(Token::Concurrency))
+    }
+
     pub(super) fn binds(&self, token: Token) -> bool {
         self.args.iter().any(|arg| matches!(arg, Argument::Token(t) if *t == token))
     }
@@ -154,10 +158,13 @@ impl Cli {
         self.append_controls(&r.controls, &mut args)?;
         if let Some(pool) = r.kv_pool {
             let flag = self.kv_pool_flag.as_ref().ok_or("This engine has no KV reservation setting.")?;
+            let total_bound = self.binds(Token::TotalContext)
+                || (self.binds(Token::Context) && self.binds(Token::Concurrency));
             let total = u64::from(r.context) * u64::from(r.concurrency);
             let value = match pool {
                 KvPool::Full => "full".into(),
-                KvPool::Tokens(n) if n > 0 && u64::from(n) <= total => n.to_string(),
+                KvPool::Tokens(0) if !total_bound => return Err("Reserve at least one KV token.".into()),
+                KvPool::Tokens(n) if n > 0 && (!total_bound || u64::from(n) <= total) => n.to_string(),
                 _ => return Err(format!("Reserve between 1 and {total} KV tokens across all slots.")),
             };
             args.extend([flag.clone(), value]);

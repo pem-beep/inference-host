@@ -554,6 +554,12 @@ mod tests {
             p.runtime.kv_pool = Some(KvPool::Tokens(n));
             assert!(cli.arguments(model, &p).unwrap_err().contains("131072"));
         }
+        let fixed: crate::engines::Cli = serde_json::from_value(serde_json::json!({
+            "extension": "basalt", "args": ["{model}", "--ctx", "262144"], "kvPoolFlag": "--pool"
+        })).unwrap();
+        assert!(fixed.arguments(model, &p).unwrap().ends_with(&["--pool".into(), "131073".into()]));
+        p.runtime.kv_pool = Some(KvPool::Tokens(0));
+        assert!(fixed.arguments(model, &p).is_err());
         p.runtime.kv_pool = Some(KvPool::Full);
         assert!(crate::engines::cli(LLAMA_CPP).unwrap().arguments(Path::new("model.gguf"), &p).is_err());
         let mut malformed = old;

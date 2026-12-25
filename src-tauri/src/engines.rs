@@ -200,7 +200,7 @@ pub fn sets_model_id(id: &str) -> bool {
 
 pub(crate) fn binds_context(id: &str) -> bool {
     matches!(id, INFERNIX | NINFER | STRATA)
-        || cli(id).is_ok_and(|cli| cli.binds(Token::Context) || cli.binds(Token::TotalContext))
+        || cli(id).is_ok_and(Cli::binds_session_context)
 }
 
 pub fn cli(id: &str) -> Result<&'static Cli, String> {

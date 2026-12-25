@@ -87,7 +87,14 @@ test("fixed CLI arguments do not expose placeholder limits and host warnings sur
     assert.equal(runtime.context, 65536);
     assert.equal(runtimeBindings(cap).context, false);
     assert.equal(runtimeBindings({ cli: { args: ["{totalContext}"] } }).multiplier, true);
+    assert.equal(runtimeBindings({ cli: { args: ["{totalContext}"] } }).context, false);
+    assert.equal(runtimeBindings({ cli: { args: ["{totalContext}", "{concurrency}"] } }).context, true);
     assert.doesNotMatch(render(EnginePanel, {}), /Context per session|Concurrent slots|KV cache precision/);
+    const pool = render(EnginePanel, { data: { ...data, capabilities: { Example: {
+      ...cap, cli: { ...cli, kvPoolFlag: "--pool" },
+    } } }, runtime: { ...runtime, kvPool: 81920 } });
+    assert.match(pool, /Reserve all<.*Engine limit/s);
+    assert.doesNotMatch(pool, /65.536 tokens|Up to|Enter 1 to/);
     const panel = render(RuntimePanel, {
       ...data, status: { phase: "ready", warnings: ["Could not update Pi"], preset },
       actions: { noLogs: true, check: {} }, logs: ["PRIVATE LOG"],
