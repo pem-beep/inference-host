@@ -90,7 +90,9 @@ Before launch, the host checks the selected settings and required local files, i
 
 The top panel shows the running server. The editor below holds the settings for your next launch. **Reconnect** refreshes the server status and keeps your edits. Use **Runtime diagnostics → Inspect command** to review what the host will send before starting.
 
-**Ready** means the server returned a model list at `/v1/models`. When the host sets a model ID, it waits up to two minutes for that ID to appear. Custom servers that choose their own ID can still become ready. Automatic client configuration updates require a matching ID. Send a short request from your client to verify generation.
+**Ready** means the server returned a model list at `/v1/models`. When the host sets a model ID, it waits up to two minutes for that ID to appear. If the server is still loading after a timeout, select **Reconnect** to verify the original process or container and retry without launching another copy. Custom servers that choose their own ID can still become ready. Automatic client configuration updates require a matching ID. Send a short request from your client to verify generation.
+
+To update an existing preset, load it first. Selecting another file clears the name. If the preset changed on disk, save your edits under a new name or reload the original. If the host skips unsupported entries, they stay in `presets.json`. Back up that file before repairing it.
 
 For Basalt, leave **KV reservation** on **Dynamic** to let the cache grow with conversations. **Reserve tokens** sets the minimum allocation shared across slots. **Reserve all** allocates the entire pool at launch. **Context per session** still sets the limit for each conversation. Infernix takes a capacity in tokens and NInfer takes a shared budget in GiB. Clear either numeric field for automatic sizing.
 
@@ -126,7 +128,7 @@ Search by filename or engine. Here, **Qwen** matches 13 of 31 files. Each file a
 
 ## Connect a client
 
-Once the server is ready, open **Runtime → Connect client**. The dialog reads the model IDs from `/v1/models` and includes context and output limits when it can match the running preset. You can also query the endpoint from a terminal.
+Once the server is ready, open **Runtime → Connect client**. The dialog reads model IDs from `/v1/models`. It includes limits only when the ID matches the running preset and the launch specifies a per-session context. Output is capped at that context size. You can also query the endpoint from a terminal.
 
 ```powershell
 (Invoke-RestMethod http://127.0.0.1:8080/v1/models).data.id
@@ -151,13 +153,15 @@ curl -fsS http://127.0.0.1:8080/v1/models
 
 The `local` key in some examples is a placeholder for a keyless server. Keep your other providers. To prevent automatic file updates after startup, leave `pi_models`, `hermes_config` and `deepseek_config` empty in the [settings file](../settings.toml).
 
+If you enable Pi updates, the host selects the local `inference-host` or legacy `llamacpp` provider and updates Pi’s default model. Hermes can use the provider above or a local custom provider. For DeepSeek, use a single local model entry or include the exact model ID in a longer list. Host warnings appear in Runtime even with server logs disabled.
+
 ## Monitor
 
 Open **Monitor** while a client is generating a response. Supported engines report token throughput, cache hits and time to first token. On supported NVIDIA systems, the GPU section shows memory use, utilization, temperature and power.
 
 **Avg decode** divides the session’s generated tokens by the time Basalt spent decoding. **Decode** shows the latest rate reported by the engine. The graph’s average includes idle samples. To measure throughput from the client’s perspective, divide the total output tokens by elapsed time across requests, including prompt processing.
 
-Monitor reads numeric counters from Basalt and GPU samples from NVML. The draft acceptance rate shows how many proposals the server accepted. It cannot identify the drafter.
+Monitor uses numeric counters from Basalt and llama.cpp when configured, independently of server logs. GPU samples come from NVML. The draft acceptance rate shows how many proposals the server accepted. It cannot identify the drafter.
 
 ![Monitor showing live Basalt throughput, draft acceptance and GPU readings](images/monitor.jpg)
 

@@ -110,6 +110,8 @@ Each string is one argument. Use a whole token for each substitution. Rust suppl
 - Runtime tokens are `{model}`, `{alias}`, `{context}` (per slot), `{totalContext}` (all slots), `{concurrency}`, `{kv}` and `{spec}`.
 - Generation tokens are `{maxTokens}`, `{temperature}`, `{topK}`, `{topP}`, `{minP}`, `{presencePenalty}`, `{frequencyPenalty}`, `{repeatPenalty}` and `{reasoningEffort}`.
 
+Use `{context}` for an engine that accepts a per-session size. If the server divides a shared context across slots, pass both `{totalContext}` and `{concurrency}`. A fixed number in the template or a total without a slot count leaves the per-session limit unknown to the host. In that case client snippets omit the limits. Saved values remain available if you add bindings later.
+
 For example, a server that accepts temperature and reasoning defaults can use this fragment inside `cli`.
 
 ```json
