@@ -21,6 +21,8 @@ The desktop executable supports four one-shot commands. Use `inference-host.exe`
 
 Quit the desktop before either import. Each write is independent. Set the executable path and model folder before adding the preset. Reopen the app to see the new engine, its controls and presets. These commands never start an inference server.
 
+For split GGUF models, select the first shard and keep every part in the same folder. The single-file Docker adapter cannot mount a split model. In a new preset, use `generationOverrides` only for tokens in `cli.optionalArgs`. If the server takes a reasoning effort, choose a supported level.
+
 **Linux example** · From the extracted Linux folder, run each step separately. Use fresh filenames.
 
 ```sh
@@ -43,13 +45,15 @@ The `./` prefix runs the binary in the current folder. Use a Linux server binary
 1. Save [example.json](../examples/engines/example.json). Stop the runtime and choose **Engines → Add engine → Choose JSON file**.
 2. Review the sample launch, optional arguments and original JSON. A definition can tell a server to open files or listen on the network. Select **Trust and add** only if you trust it.
 3. Restart Inference Host. In **Local setup**, select **Example**, choose a compatible `llama-server` executable and save its path. For the [Docker example](../examples/engines/docker.json), supply a trusted local image in the JSON before import.
-4. Select a GGUF model. Check **Runtime diagnostics → Inspect command**, start the server, confirm the model ID and request a reply from your client.
+4. Select the main GGUF weights. Draft models and vision projectors can share the same extension and appear in the list. Check **Runtime diagnostics → Inspect command**, start the server, confirm the model ID and request a reply from your client.
 
 **Manage engines** hides engines immediately. To uninstall an import, select its trash icon, confirm **Remove definition** and restart. Your presets, executable paths, models and original JSON stay in place. To replace a definition, remove it, restart, then import the updated file with the same case-sensitive ID.
 
 The app copies imports to `installed-engines.local.json` beside `settings.local.toml`. Editing the original JSON has no effect. Built-ins take precedence, followed by manual definitions and then imports. Use a unique `cli.env` for each executable. Two definitions using the same setting share a path.
 
 ## Manual folder setup
+
+**For v0.2.0 and v0.3.0** replace `INFERENCE_HOST_ENGINE_DIR` with `LLM_ENGINE_DIR` in the commands below. Newer builds accept either name.
 
 Use this method for v0.2.0, for an explicit custom settings filename, or when you want to edit definitions in place. For v0.2.0, use [that release’s example](https://github.com/pem-beep/inference-host/blob/v0.2.0/examples/engines/example.json) or remove `cli.controls` from the current example. Choose one method per engine. With the [quickstart layout](../README.md#quickstart), quit the host and run these commands from the repository root. Adjust the executable location to match your installation.
 
