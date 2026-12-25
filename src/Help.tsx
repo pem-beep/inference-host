@@ -26,7 +26,7 @@ export const guides: Guide[] = [
     tip: "No models listed? Open “Find missing files” to check the directory, file type and engine path.",
   },
   {
-    title: "Connect a client", icon: "terminal", target: "control",
+    title: "Connect a client", icon: "terminal", target: "runtime",
     intro: "Your client sends prompts directly to the running server. The local address stays the same when you switch engines.",
     steps: [
       ["Get the model ID", "In Runtime, choose Connect client. Select a model returned by the server. Its ID can be different from the filename."],
@@ -36,7 +36,7 @@ export const guides: Guide[] = [
     tip: "The copy dialog never writes settings. Optional file updates for Pi, Hermes and DeepSeek are configured separately.",
   },
   {
-    title: "Save a preset", icon: "presets", target: "control",
+    title: "Save a preset", icon: "presets", target: "runtime",
     intro: "Keep a small context for quick edits and a larger one for reviewing a codebase. Each engine has its own collection.",
     steps: [
       ["Set the limits", "Context is shared by the input and generated reply in each session. Leave room for the response when choosing the maximum output."],

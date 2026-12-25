@@ -171,7 +171,7 @@ test("production workspace exposes hosting and storage controls", async () => {
     const { TabBar } = await server.ssrLoadModule("/src/TabBar.tsx");
     const { default: Inventory } = await server.ssrLoadModule("/src/Inventory.tsx");
     const { loadBootstrap } = await server.ssrLoadModule("/src/api.ts");
-    const nav = renderToStaticMarkup(createElement(TabBar, { tab: "control" }));
+    const nav = renderToStaticMarkup(createElement(TabBar, { tab: "runtime" }));
     assert.match(nav, /Runtime.*Engines.*Models.*Monitor.*Help/);
     assert.doesNotMatch(nav, /Chat|Benchmark|Search|History/);
     globalThis.window = {};

@@ -105,7 +105,7 @@ export interface RuntimeStatus {
   model: string | null;
   message: string;
   preset: Preset | null;
-  /** When this panel last brought the runtime to "ready" (ISO-8601 UTC). */
+  /** When the host last brought the runtime to "ready" (ISO-8601 UTC). */
   startedAt: string | null;
 }
 

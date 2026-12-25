@@ -128,7 +128,7 @@ mod privacy_tests {
 
     #[test]
     fn local_marker_disables_capture_on_startup() {
-        let dir = std::env::temp_dir().join(format!("panel-logging-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("inference-host-logging-{}", std::process::id()));
         fs::create_dir(&dir).unwrap();
         tokio::runtime::Builder::new_current_thread()
             .build()

@@ -12,7 +12,7 @@ export const contours = (
 );
 
 const paths = {
-  control: "M4 4h16v6H4z M4 14h16v6H4z M7 7h1m-1 10h1",
+  runtime: "M4 4h16v6H4z M4 14h16v6H4z M7 7h1m-1 10h1",
   engines: "M5 5h14v14H5z M9 9h6v6H9z M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3",
   models: "M12 3 2 8l10 5 10-5z M2 12l10 5 10-5 M2 16l10 5 10-5",
   track: "M2 12h5l3-9 4 18 3-9h5",

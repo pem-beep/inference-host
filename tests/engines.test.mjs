@@ -33,7 +33,7 @@ test("the cache summary distinguishes a shared reservation, token capacity and G
 });
 
 test("generation destinations match the five launch adapters and optional overrides", () => {
-  const data = panel();
+  const data = hostData();
   const targets = (backend, fields) => fields.map(key => generationBinding(
     defaultRuntime(data, backend), data.capabilities[backend], key).destination);
   const fields = ["maxTokens", "temperature", "topK", "repeatPenalty", "reasoningEffort"];
@@ -78,7 +78,7 @@ test("adapter destinations follow the registry independent of engine names", () 
 });
 
 test("engine control defaults seed new selections without altering existing presets", () => {
-  const data = panel();
+  const data = hostData();
   const before = defaultRuntime(data, "Example");
   delete before.controls;
   data.capabilities.Example = { ...example.engine, cli: { ...example.engine.cli, controls: [
@@ -121,7 +121,7 @@ test("Glimmer without a requested drafter leaves the engine default", () => {
 });
 
 test("first-run setup is limited to unconfigured desktop sessions", () => {
-  const fresh = { ...panel(), enginePaths: {}, status: { phase: "stopped" }, presets: [] };
+  const fresh = { ...hostData(), enginePaths: {}, status: { phase: "stopped" }, presets: [] };
   assert.equal(needsSetup(fresh), true);
   for (const overrides of [
     { enginePaths: undefined },
@@ -134,7 +134,7 @@ test("first-run setup is limited to unconfigured desktop sessions", () => {
 });
 
 test("loading and reconnecting apply the same legacy defaults without changing a preset", () => {
-  const data = panel();
+  const data = hostData();
   const legacy = Object.freeze({ backend: "Example", model: "test.gguf", modelId: "test" });
   const runtime = Object.freeze({ ...legacy, kvCapacity: 8192, spec: "none", controls: { threads: 4 } });
   for (const saved of [legacy, runtime]) {
@@ -146,7 +146,7 @@ test("loading and reconnecting apply the same legacy defaults without changing a
 });
 
 test("tray restore keeps edits only for available models and the same active runtime", () => {
-  const data = panel();
+  const data = hostData();
   const runtime = defaultRuntime(data, "Example");
   const preset = { schemaVersion: 1, name: "Launched", generation: generationDefaults, runtime };
   const edited = {
@@ -176,7 +176,7 @@ test("tray restore keeps edits only for available models and the same active run
 });
 
 test("mixed libraries prefer a server configured on this machine", () => {
-  const data = panel();
+  const data = hostData();
   data.enginePaths = { EXAMPLE_SERVER: { exists: true } };
   data.models["llama.cpp"].push({ file: "other.gguf", id: "other", backend: "llama.cpp" });
   assert.equal(settingsForStatus(data, {}).runtime.backend, "Example");
@@ -191,7 +191,7 @@ test("mixed libraries prefer a server configured on this machine", () => {
 
 for (const { id, engine } of [example, docker]) {
   test(id + " preserves explicit defaults when another engine shares the extension", () => {
-    const data = panel();
+    const data = hostData();
     data.capabilities[id] = { ...engine, defaultContext: 12345, defaultConcurrency: 5 };
     data.models[id] = [{ id: "test", file: "test.gguf", backend: id }];
     data.models["llama.cpp"] = [{ id: "test", file: "test.gguf", backend: "llama.cpp" }];
@@ -213,7 +213,7 @@ test("a new CLI can bind its own speculation modes with no engine-name special c
   assert.equal(speculationSetting({ ...runtime, spec: "disabled" }, engine), "disabled");
 });
 
-function panel() {
+function hostData() {
   const capabilities = { ...previewCapabilities, [example.id]: example.engine };
   const models = Object.fromEntries(engineIds(capabilities).map((id) => [id, []]));
   models.Example.push({ id: "test", file: "test.gguf", backend: "Example" });
@@ -221,7 +221,7 @@ function panel() {
 }
 
 test("a local engine appears in the picker and restores declared defaults", () => {
-  const data = panel();
+  const data = hostData();
   assert.equal(engineIds(data.capabilities).at(-1), "Example");
   const r = settingsForStatus(data, {}).runtime;
   assert.equal(r.backend, "Example");
@@ -234,7 +234,7 @@ test("a local engine appears in the picker and restores declared defaults", () =
 });
 
 test("a known owner wins when two engines share a file and a removed owner is safe", () => {
-  const data = panel();
+  const data = hostData();
   data.models["llama.cpp"].push({ id: "test", file: "test.gguf", backend: "llama.cpp" });
   const status = { model: "test", backend: "Example" };
   const { runtime } = settingsForStatus(data, status);
@@ -246,7 +246,7 @@ test("a known owner wins when two engines share a file and a removed owner is sa
 });
 
 test("built-in preset defaults and reasoning effort fallbacks match engine capabilities", () => {
-  const data = panel();
+  const data = hostData();
   assert.equal(defaultRuntime(data, "NInfer").concurrency, 2);
   assert.equal(defaultRuntime(data, "Strata").context, 32768);
   assert.equal(resolveEffort(generationEffortsFor(data.capabilities.Basalt), "medium"), "high");

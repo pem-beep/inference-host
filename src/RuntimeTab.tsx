@@ -1,12 +1,12 @@
 import { engineIds } from "./engines";
-import { ControlPanel } from "./panels/ControlPanel";
+import { RuntimePanel } from "./panels/RuntimePanel";
 import { EnginePanel } from "./panels/EnginePanel";
 import { GenerationPanel } from "./panels/GenerationPanel";
 import { PresetsPanel } from "./panels/PresetsPanel";
 import type { BootstrapData, RuntimeSettings } from "./types";
 import type { useRuntime } from "./useRuntime";
 
-export function ControlTab({
+export function RuntimeTab({
   controller,
   onSetup,
   data,
@@ -24,8 +24,8 @@ export function ControlTab({
   const { actions, status, generation, logs, output } = controller;
 
   return (
-    <div className="control-layout">
-      <ControlPanel
+    <div className="runtime-layout">
+      <RuntimePanel
         onSetup={onSetup}
         ninferConfigured={!!data.ninferDocker}
         capabilities={data.capabilities}
@@ -39,8 +39,8 @@ export function ControlTab({
         output={output}
         logs={logs}
       />
-      <div className="control-columns">
-        <div className="control-column">
+      <div className="runtime-columns">
+        <div className="runtime-column">
           <EnginePanel
             data={data}
             runtime={runtime}
@@ -56,7 +56,7 @@ export function ControlTab({
             onGenerationChange={controller.setGeneration}
           />
         </div>
-        <div className="control-column">
+        <div className="runtime-column">
           <PresetsPanel
             data={data}
             backends={engineIds(data.capabilities)}

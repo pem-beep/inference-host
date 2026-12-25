@@ -2,7 +2,7 @@
 
 Read `AGENTS.local.md` if present before editing. Preserve user edits, local settings, presets, model volumes and rollback data. Commit, push, tag or publish only when explicitly requested.
 
-The host supervises one local server. Clients send requests directly to `http://127.0.0.1:8080/v1`. Keep prompts and generated text out of the panel. Keep client configuration writes opt-in and secrets out of launch arguments.
+The host supervises one local server. Clients send requests directly to `http://127.0.0.1:8080/v1`. Keep prompts and generated text out of the host. Keep client configuration writes opt-in and secrets out of launch arguments.
 
 ## Engine changes
 

@@ -10,7 +10,7 @@ use tokio::{
 };
 
 const SCRIPT: &str = include_str!("docker_models.py");
-// Shared with runtime startup so a copy/delete cannot race a panel launch.
+// Shared with runtime startup so a copy/delete cannot race a host launch.
 pub static STORAGE_GATE: Mutex<()> = Mutex::const_new(());
 
 #[derive(Clone, Serialize, Deserialize)]

@@ -6,7 +6,7 @@ import {
 } from "./api";
 import type { RuntimeStatus } from "./types";
 
-export async function loadPanel() {
+export async function loadHostState() {
   const data = await loadBootstrap();
   const logs = await loadRuntimeLogs();
   return { data, logs };

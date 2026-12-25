@@ -61,7 +61,7 @@ function ServerGuide({ backend }: { backend: string }) {
     }
   }
   return <div className="setup-guide">
-    <Glyph name="control" size={19} />
+    <Glyph name="runtime" size={19} />
     <div>
       <strong>Server and model files are separate downloads</strong>
       <p>Get the {backend} build for your hardware. Keep the server and its libraries together.</p>

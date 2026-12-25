@@ -1,6 +1,6 @@
-//! Model config writers for the agents this panel feeds.
+//! Model config writers for the agents Inference Host connects to.
 //!
-//! After a runtime becomes ready (fresh start or reconnect) the panel pushes
+//! After a runtime becomes ready (fresh start or reconnect) the host pushes
 //! the active model into each agent's config so the next agent launch picks
 //! it up. Targets are plain files:
 //!

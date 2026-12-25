@@ -231,7 +231,7 @@ async fn storage_idle(state: &AppState, app: AppHandle) -> Result<(), String> {
     let paths = state.paths.read().await;
     let status = state.runtime.refresh(&paths, app).await?;
     if !matches!(status.phase.as_str(), "stopped" | "failed") {
-        return Err("Stop inference in Control before changing Docker models".into());
+        return Err("Stop inference in Runtime before changing Docker models".into());
     }
     docker_models::ensure_idle(&paths.ninfer).await
 }

@@ -98,7 +98,7 @@ export function DockerModels({
         await invoke("docker_model_add", { source });
         setSource("");
         setMessage(
-          "Model added. Local and Docker copies verified. Select compatible settings in Control and test a response.",
+          "Model added. Local and Docker copies verified. Select compatible settings in Runtime and test a response.",
         );
       } else {
         await invoke("docker_model_remove", { model: removing });
@@ -190,7 +190,7 @@ export function DockerModels({
               </small>
             )}
             <small>
-              Keep the panel open until the operation finishes.
+              Keep Inference Host open until the operation finishes.
             </small>
           </div>
         )}

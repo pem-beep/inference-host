@@ -4,7 +4,7 @@
 @import "./styles/shell.css";
 @import "./styles/shared.css";
 @import "./styles/telemetry.css";
-@import "./ControlTab.css";
+@import "./RuntimeTab.css";
 @import "./Inventory.css";
 @import "./DockerModels.css";
 @import "./Track.css";

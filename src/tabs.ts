@@ -1,5 +1,5 @@
 export const tabs = {
-  control: "Runtime",
+  runtime: "Runtime",
   engines: "Engines",
   models: "Models",
   track: "Monitor",
