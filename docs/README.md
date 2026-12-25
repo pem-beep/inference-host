@@ -112,6 +112,8 @@ Select an engine, then choose a matching file. **Inference Host controls** lists
 
 ### Docker and Strata
 
+Deleting a model from Docker permanently removes the volume file. Verify that you have a backup before typing the filename to confirm. The host checks that the selected volume file still matches its listed size and timestamp. It cannot guarantee that another copy exists.
+
 - **NInfer** is hidden on first use unless a saved NInfer preset exists. Enable it under **Manage engines**. In `settings.local.toml`, set `ninfer_image` to your local server image, `ninfer_volume` to an existing named volume and `ninfer_helper_image` to a trusted local image with Python 3. Restart the app. Use **Manage Docker storage** to check that filenames match the local discovery files. The host does not pull images or provision storage.
 - **Other Docker engines** can use a [single-file, read-only mount](ENGINES.md#docker-servers). Docker Desktop can use WSL 2. The host does not launch processes directly in a WSL distribution.
 - **Strata** needs a prepared repository with its Python environment, engine, packs and configurations. Set `strata_dir` and choose the memory mode in Runtime. The host writes a generated configuration under `data_dir` and preserves the source configuration. This adapter serves one text request at a time.

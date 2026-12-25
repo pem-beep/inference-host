@@ -84,6 +84,7 @@
 }
 
 .docker-model-delete {
+  margin-top: 14px;
   color: var(--red);
   border-color: var(--red);
 }

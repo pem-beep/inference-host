@@ -253,9 +253,11 @@ async fn docker_model_add(
 #[tauri::command]
 async fn docker_model_remove(
     model: docker_models::DockerModel,
+    confirmation: String,
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
+    model.confirm_removal(&confirmation)?;
     let _storage = docker_models::STORAGE_GATE
         .try_lock()
         .map_err(|_| "Another model operation or runtime startup is in progress".to_string())?;
