@@ -28,6 +28,7 @@ export function DockerModels({
   const [busy, setBusy] = useState(false);
   const [source, setSource] = useState("");
   const [removing, setRemoving] = useState<Model | null>(null);
+  const [confirmation, setConfirmation] = useState("");
   const [progress, setProgress] = useState<Progress | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -36,6 +37,8 @@ export function DockerModels({
     busy || loading || !stopped || !inventory || inventory.consumers.length > 0;
 
   const refresh = useCallback(async (clearError = true) => {
+    setRemoving(null);
+    setConfirmation("");
     setLoading(true);
     if (clearError) setError("");
     try {
@@ -101,10 +104,8 @@ export function DockerModels({
           "Model added. Local and Docker copies verified. Select compatible settings in Runtime and test a response.",
         );
       } else {
-        await invoke("docker_model_remove", { model: removing });
-        setMessage(
-          `Removed ${removing?.name} from Docker. Its local original is still available.`,
-        );
+        await invoke("docker_model_remove", { model: removing, confirmation });
+        setMessage(`Removed ${removing?.name} from Docker volume ${volume}.`);
         setRemoving(null);
       }
     } catch (reason) {
@@ -219,17 +220,22 @@ export function DockerModels({
             className="docker-model-confirm"
             aria-label="Confirm model removal"
           >
-            <strong>Remove {removing.name} from Docker?</strong>
+            <strong className="docker-model-path">Delete {removing.name} from {volume}?</strong>
             <p>
-              This deletes {size(removing.size)} from the volume. The local
-              original is kept so you can add it again later.
+              This permanently deletes {size(removing.size)}. This may be your only copy.
+              Verify your backup first. Inference Host has not checked for one.
             </p>
+            <label className="field">
+              Type the full filename to confirm
+              <input value={confirmation} disabled={blocked} autoComplete="off" spellCheck={false}
+                onChange={event => setConfirmation(event.target.value)} />
+            </label>
             <button type="button"
               className="docker-model-delete"
-              disabled={blocked}
+              disabled={blocked || confirmation !== removing.name}
               onClick={() => void operate("remove")}
             >
-              Remove Docker copy
+              Delete permanently
             </button>
             <button type="button" disabled={busy} onClick={() => setRemoving(null)}>
               Cancel
@@ -275,6 +281,7 @@ export function DockerModels({
                           disabled={blocked}
                           aria-label={`Remove ${model.name}`}
                           onClick={() => {
+                            setConfirmation("");
                             setRemoving(model);
                             setSource("");
                             setMessage("");

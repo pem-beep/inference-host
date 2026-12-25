@@ -20,6 +20,15 @@ pub struct DockerModel {
     pub stamp: String,
 }
 
+impl DockerModel {
+    pub fn confirm_removal(&self, confirmation: &str) -> Result<(), String> {
+        if confirmation != self.name {
+            return Err("Type the exact Docker model filename to confirm deletion.".into());
+        }
+        Ok(())
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Inventory {
@@ -275,6 +284,15 @@ pub async fn remove(config: &NinferDocker, model: DockerModel, app: AppHandle) -
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn removal_requires_the_exact_volume_filename() {
+        let model = DockerModel { name: "A.ninfer".into(), size: 512, stamp: "1".into() };
+        for value in ["", "A", "a.ninfer", "A.ninfer ", "B.ninfer"] {
+            assert!(model.confirm_removal(value).is_err());
+        }
+        assert!(model.confirm_removal("A.ninfer").is_ok());
+    }
+
     #[test]
     fn storage_uses_only_the_configured_volume() {
         let config = NinferDocker {
