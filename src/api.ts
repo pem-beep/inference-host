@@ -112,7 +112,7 @@ export async function saveSetup(changes: Record<string, string>): Promise<void> 
   await invoke("save_setup", { changes });
 }
 
-export async function savePreset(preset: Preset): Promise<Preset[]> {
+export async function savePreset(preset: Preset, expected: Preset | null): Promise<Preset[]> {
   if (!window.__TAURI_INTERNALS__) {
     previewData.presets = [
       ...previewData.presets.filter(
@@ -123,17 +123,18 @@ export async function savePreset(preset: Preset): Promise<Preset[]> {
     ].sort((left, right) => left.name.localeCompare(right.name));
     return previewData.presets;
   }
-  return invoke<Preset[]>("save_preset", { preset });
+  return invoke<Preset[]>("save_preset", { preset, expected });
 }
 
-export async function deletePreset(backend: Preset["runtime"]["backend"], name: string): Promise<Preset[]> {
+export async function deletePreset(expected: Preset): Promise<Preset[]> {
   if (!window.__TAURI_INTERNALS__) {
+    const { runtime: { backend }, name } = expected;
     previewData.presets = previewData.presets.filter(
       (item) => item.runtime.backend !== backend || item.name !== name,
     );
     return previewData.presets;
   }
-  return invoke<Preset[]>("delete_preset", { backend, name });
+  return invoke<Preset[]>("delete_preset", { expected });
 }
 
 export async function previewLaunch(preset: Preset): Promise<LaunchPlan> {

@@ -71,18 +71,18 @@ export function useRuntime() {
     }
   };
 
-  const save = async () => {
+  const save = async (expected: Preset | null) => {
     if (!preset) return;
     await updatePresets(
-      () => savePreset(preset),
+      () => savePreset(preset, expected),
       `Saved ${preset.runtime.backend} configuration “${preset.name}”.`,
     );
   };
 
-  const remove = (backend: Backend, name: string) =>
+  const remove = (expected: Preset) =>
     updatePresets(
-      () => deletePreset(backend, name),
-      `Deleted ${backend} configuration “${name}”.`,
+      () => deletePreset(expected),
+      `Deleted ${expected.runtime.backend} configuration “${expected.name}”.`,
     );
 
   const start = async () => {

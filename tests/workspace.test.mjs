@@ -94,8 +94,10 @@ test("fixed CLI arguments do not expose placeholder limits and host warnings sur
     });
     assert.match(panel, /Context.*Engine managed.*KV cache.*Engine managed.*Could not update Pi/s);
     assert.doesNotMatch(panel, /PRIVATE LOG|65.536 tokens/);
-    const list = render(PresetsPanel, { presets: [preset], generation: generationDefaults, backends: ["Example"], presetName: "" });
-    assert.doesNotMatch(list, /64K context|F16|16K output/);
+    const list = presetName => render(PresetsPanel, { presets: [{ ...preset, name: runtime.model }], generation: generationDefaults, backends: ["Example"], presetName });
+    assert.doesNotMatch(list(""), /64K context|F16|16K output/);
+    assert.match(list(""), /disabled="">Save current.*already uses this filename/s);
+    assert.match(list(runtime.model), /class="primary">Update/);
   } finally {
     await server.close();
   }
