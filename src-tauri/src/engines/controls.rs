@@ -20,7 +20,45 @@ fn present<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Optio
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
+#[serde(untagged, deny_unknown_fields, rename_all_fields = "camelCase")]
+enum Condition {
+    Equals { control: String, equals: Value },
+    NotEquals { control: String, not_equals: Value },
+}
+
+impl Condition {
+    fn validate(&self, earlier: &[Control]) -> Result<(), String> {
+        let (id, expected) = match self {
+            Self::Equals { control, equals } => (control, equals),
+            Self::NotEquals {
+                control,
+                not_equals,
+            } => (control, not_equals),
+        };
+        let parent = earlier
+            .iter()
+            .find(|c| {
+                &c.id == id && c.when.is_none() && matches!(c.kind, Kind::Boolean | Kind::Choice)
+            })
+            .ok_or("when.control must reference an earlier unconditional boolean or choice")?;
+        parent
+            .append(expected, &mut Vec::new())
+            .map_err(|e| format!("invalid condition on {id}: {e}"))
+    }
+
+    fn matches(&self, values: &BTreeMap<String, Value>) -> bool {
+        match self {
+            Self::Equals { control, equals } => values.get(control) == Some(equals),
+            Self::NotEquals {
+                control,
+                not_equals,
+            } => values.get(control) != Some(not_equals),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Control {
     id: String,
     label: String,
@@ -50,6 +88,24 @@ pub(super) struct Control {
         deserialize_with = "present",
         skip_serializing_if = "Option::is_none"
     )]
+    omit: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    when: Option<Condition>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    inactive_value: Option<Value>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
     default: Option<Value>,
 }
 
@@ -58,7 +114,7 @@ fn safe_integer(n: f64) -> bool {
 }
 
 impl Control {
-    fn validate(&self) -> Result<(), String> {
+    fn validate(&self, earlier: &[Control]) -> Result<(), String> {
         if !self.id.starts_with(|c: char| c.is_ascii_alphabetic())
             || !self
                 .id
@@ -76,7 +132,11 @@ impl Control {
                 return Err("only numeric controls accept min and max".into());
             }
             if matches!(self.kind, Kind::Integer)
-                && self.min.into_iter().chain(self.max).any(|n| !safe_integer(n))
+                && self
+                    .min
+                    .into_iter()
+                    .chain(self.max)
+                    .any(|n| !safe_integer(n))
             {
                 return Err("min and max must be safe integers".into());
             }
@@ -96,14 +156,63 @@ impl Control {
                         || s.contains(char::is_control)
                 })
             {
-                return Err("expected unique, nonempty options without flags, braces or whitespace".into());
+                return Err(
+                    "expected unique, nonempty options without flags, braces or whitespace".into(),
+                );
             }
-        } else if self.options.is_some() {
-            return Err("only choice controls accept options".into());
+            if self.omit.as_ref().is_some_and(|s| !options.contains(s)) {
+                return Err("omit must be a listed option".into());
+            }
+        } else if self.options.is_some() || self.omit.is_some() {
+            return Err("only choice controls accept options and omit".into());
+        }
+        if let Some(condition) = &self.when {
+            condition.validate(earlier)?;
+        }
+        if let Some(value) = &self.inactive_value {
+            // Only an explicit parent selection may add an argument to an old preset.
+            if !matches!(self.kind, Kind::Integer | Kind::Number)
+                || !matches!(self.when, Some(Condition::NotEquals { .. }))
+            {
+                return Err("inactiveValue requires a numeric control with when.notEquals".into());
+            }
+            self.numeric_value(value)
+                .map_err(|e| format!("invalid inactiveValue: {e}"))?;
         }
         if let Some(value) = &self.default {
             self.append(value, &mut Vec::new())
                 .map_err(|e| format!("invalid default: {e}"))?;
+        }
+        Ok(())
+    }
+
+    fn numeric_value(&self, value: &Value) -> Result<f64, String> {
+        let n = value
+            .as_f64()
+            .filter(|n| n.is_finite())
+            .ok_or("expected a finite number")?;
+        if matches!(self.kind, Kind::Integer) && !safe_integer(n) {
+            return Err("expected a safe integer".into());
+        }
+        Ok(n)
+    }
+
+    fn append_selected(
+        &self,
+        values: &BTreeMap<String, Value>,
+        out: &mut Vec<String>,
+    ) -> Result<(), String> {
+        if self
+            .when
+            .as_ref()
+            .is_some_and(|condition| !condition.matches(values))
+        {
+            // The definition's literal may be outside the selectable range.
+            if let Some(value) = &self.inactive_value {
+                out.extend([self.flag.clone(), self.numeric_value(value)?.to_string()]);
+            }
+        } else if let Some(value) = values.get(&self.id) {
+            self.append(value, out)?;
         }
         Ok(())
     }
@@ -118,6 +227,9 @@ impl Control {
             }
             Kind::Choice => {
                 let selected = value.as_str().ok_or("expected a choice")?;
+                if self.omit.as_deref() == Some(selected) {
+                    return Ok(());
+                }
                 self.options
                     .iter()
                     .flatten()
@@ -126,13 +238,7 @@ impl Control {
                     .clone()
             }
             Kind::Integer | Kind::Number => {
-                let n = value
-                    .as_f64()
-                    .filter(|n| n.is_finite())
-                    .ok_or("expected a finite number")?;
-                if matches!(self.kind, Kind::Integer) && !safe_integer(n) {
-                    return Err("expected a safe integer".into());
-                }
+                let n = self.numeric_value(value)?;
                 if let Some(min) = self.min
                     && n < min
                 {
@@ -159,7 +265,7 @@ impl Cli {
                 return Err(format!("cli.controls[{index}] repeats id {}", control.id));
             }
             control
-                .validate()
+                .validate(&self.controls[..index])
                 .map_err(|e| format!("cli.controls[{index}] ({}): {e}", control.id))?;
         }
         Ok(())
@@ -182,14 +288,14 @@ impl Cli {
             .keys()
             .find(|id| !self.controls.iter().any(|c| &c.id == *id))
         {
-            return Err(format!("Unknown engine control {id}. Remove it from the preset."));
+            return Err(format!(
+                "Unknown engine control {id}. Remove it from the preset."
+            ));
         }
         for control in &self.controls {
-            if let Some(value) = values.get(&control.id) {
-                control
-                    .append(value, out)
-                    .map_err(|e| format!("{} ({}): {e}", control.label, control.id))?;
-            }
+            control
+                .append_selected(values, out)
+                .map_err(|e| format!("{} ({}): {e}", control.label, control.id))?;
         }
         Ok(())
     }
@@ -208,6 +314,20 @@ mod tests {
             {"id":"ratio","label":"Ratio","type":"number","min":0,"max":1,"flag":"--ratio"},
             {"id":"mode","label":"Mode","type":"choice","options":["fast","slow"],"flag":"--mode"},
             {"id":"flash","label":"Flash","type":"boolean","flag":"--flash"}
+        ])
+    }
+
+    fn conditional_controls() -> Value {
+        json!([
+            {"id":"drafter","label":"Drafter","type":"choice","flag":"--drafter",
+             "options":["off","dflash2","mtp"],"omit":"off","default":"off"},
+            {"id":"draftWindow","label":"Window","type":"integer","flag":"--spec","min":2,
+             "when":{"control":"drafter","notEquals":"off"},"inactiveValue":0,"default":4},
+            {"id":"flash","label":"Flash","type":"boolean","flag":"--flash"},
+            {"id":"ratio","label":"Ratio","type":"number","flag":"--ratio","max":1,
+             "when":{"control":"flash","equals":true}},
+            {"id":"fast","label":"Fast","type":"boolean","flag":"--fast",
+             "when":{"control":"drafter","equals":"mtp"}}
         ])
     }
 
@@ -245,10 +365,138 @@ mod tests {
         .unwrap();
         assert_eq!(
             &run(&p)[3..],
-            ["--threads", "0", "--ratio", "0.5", "--mode", "fast", "--flash"]
+            [
+                "--threads",
+                "0",
+                "--ratio",
+                "0.5",
+                "--mode",
+                "fast",
+                "--flash"
+            ]
         );
         p.runtime.controls.insert("flash".into(), false.into());
         assert!(!run(&p).iter().any(|arg| arg == "--flash"));
+    }
+
+    #[test]
+    fn only_explicit_selections_trigger_inactive_values_and_omitted_choices_still_match() {
+        let cli = cli(conditional_controls()).unwrap();
+        let run = |values: &BTreeMap<String, Value>| {
+            let mut args = Vec::new();
+            cli.append_controls(values, &mut args).unwrap();
+            args
+        };
+        let mut values = BTreeMap::new();
+        assert!(run(&values).is_empty());
+        values.insert("drafter".into(), json!("off"));
+        assert_eq!(run(&values), ["--spec", "0"]);
+        values = cli.control_defaults();
+        assert_eq!(run(&values), ["--spec", "0"]);
+        values.insert("fast".into(), json!(true));
+        values.insert("ratio".into(), json!(0.5));
+        values.remove("drafter");
+        assert_eq!(run(&values), ["--spec", "4"]);
+        values.insert("drafter".into(), json!("mtp"));
+        values.insert("flash".into(), json!(true));
+        assert_eq!(
+            run(&values),
+            [
+                "--drafter",
+                "mtp",
+                "--spec",
+                "4",
+                "--flash",
+                "--ratio",
+                "0.5",
+                "--fast"
+            ]
+        );
+        values.insert("drafter".into(), json!("off"));
+        values.insert("flash".into(), json!(false));
+        assert_eq!(run(&values), ["--spec", "0"]);
+        values.insert("drafter".into(), json!("dflash2"));
+        assert_eq!(run(&values), ["--drafter", "dflash2", "--spec", "4"]);
+    }
+
+    #[test]
+    fn inactive_saved_values_are_ignored_until_reactivated() {
+        let cli = cli(conditional_controls()).unwrap();
+        let mut values = cli.control_defaults();
+        values.insert("draftWindow".into(), json!(0));
+        values.insert("ratio".into(), json!("invalid"));
+        let mut args = Vec::new();
+        cli.append_controls(&values, &mut args).unwrap();
+        assert_eq!(args, ["--spec", "0"]);
+        values.insert("drafter".into(), json!("mtp"));
+        let err = cli.append_controls(&values, &mut vec![]).unwrap_err();
+        assert!(err.contains("draftWindow"), "{err}");
+        values.remove("draftWindow");
+        values.insert("flash".into(), json!(true));
+        let err = cli.append_controls(&values, &mut vec![]).unwrap_err();
+        assert!(err.contains("ratio"), "{err}");
+    }
+
+    #[test]
+    fn numeric_inactive_value_round_trips_and_can_exceed_the_active_range() {
+        let mut c = conditional_controls();
+        c[3]["when"] = json!({"control":"flash","notEquals":false});
+        c[3]["inactiveValue"] = json!(1.5);
+        let cli = cli(c.clone()).unwrap();
+        let serialized = serde_json::to_value(&cli.controls).unwrap();
+        assert_eq!(serialized[3]["when"], c[3]["when"]);
+        assert_eq!(serialized[3]["inactiveValue"], c[3]["inactiveValue"]);
+        let mut args = Vec::new();
+        let values = BTreeMap::from([("flash".into(), json!(false))]);
+        cli.append_controls(&values, &mut args).unwrap();
+        assert_eq!(args, ["--ratio", "1.5"]);
+    }
+
+    #[test]
+    fn reject_invalid_conditions_and_inactive_values() {
+        for invalid in [
+            Value::Null,
+            json!(["flash", true]),
+            json!({"control":"flash"}),
+            json!({"control":"flash","equals":true,"notEquals":false}),
+            json!({"control":"flash","equals":true,"extra":false}),
+            json!({"control":"flash","equals":null}),
+            json!({"control":"flash","notEquals":"true"}),
+            json!({"control":"drafter","equals":true}),
+            json!({"control":"drafter","notEquals":"unknown"}),
+            json!({"control":"missing","equals":true}),
+            json!({"control":"draftWindow","equals":4}),
+            json!({"control":"fast","equals":true}),
+        ] {
+            let mut c = conditional_controls();
+            c[3]["when"] = invalid.clone();
+            assert!(cli(c).is_err(), "{invalid}");
+        }
+        for (index, field, invalid) in [
+            (0, "omit", Value::Null),
+            (0, "omit", json!("missing")),
+            (1, "omit", json!("off")),
+            (1, "when", json!({"control":"drafter","equals":"mtp"})),
+            (1, "inactiveValue", Value::Null),
+            (1, "inactiveValue", json!("0")),
+            (1, "inactiveValue", json!(0.5)),
+            (1, "inactiveValue", json!(9_007_199_254_740_992i64)),
+            (2, "when", json!({"control":"drafter","equals":"mtp"})),
+        ] {
+            let mut c = conditional_controls();
+            c[index][field] = invalid.clone();
+            assert!(cli(c).is_err(), "{field}={invalid}");
+        }
+        let mut c = controls();
+        c[0]["inactiveValue"] = json!(0);
+        assert!(cli(c).is_err());
+        let mut c = controls();
+        c[3]["when"] = json!({"control":"threads","equals":4});
+        assert!(cli(c).is_err());
+        let mut c = conditional_controls();
+        c[4]["when"] = json!({"control":"drafter","notEquals":"off"});
+        c[4]["inactiveValue"] = json!(0);
+        assert!(cli(c).is_err());
     }
 
     #[test]

@@ -42,6 +42,7 @@ Replace `Nova` with a unique stable ID beginning with a letter. Append `--docker
 - Pass each flag and value separately in `cli.args`. Use a whole `{model}` argument. Bind the OpenAI-compatible API to `127.0.0.1:8080` or `0.0.0.0:8080` inside Docker. The host publishes Docker on loopback. Never embed secrets or machine paths.
 - Use `{alias}` for the served ID, `{context}` per slot, `{totalContext}` across slots and `{concurrency}` for slots. Multiple KV or speculation choices require `{kv}` or `{spec}` respectively. Omit unsupported flags, including example metrics, optional arguments and controls. Omission leaves the engine default.
 - For an extra UI control, add an entry like `{"id":"threads","label":"CPU threads","type":"integer","min":1,"flag":"--threads"}` to `cli.controls`. Types include integer, number, choice with `options`, and boolean for a bare flag.
+- Use `when` with `equals` or `notEquals` to depend on an earlier unconditional choice or boolean. A choice can `omit` its flag for one listed option. A numeric control with `notEquals` can send an explicit `inactiveValue`. Check both states and an older preset with the parent unset, which satisfies `notEquals`.
 - Review the full JSON, `plan.args` and `warnings`. Check every argument against actual help. The preview uses dummy paths. If the binding cannot express the required behavior, explain the gap before importing.
 
 ## Install and save

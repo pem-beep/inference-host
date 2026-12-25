@@ -143,6 +143,30 @@ Enter **8** and check **Inspect command** for `--threads 8`. Clear the field to 
 
 The optional `default` seeds a fresh selection and the import preview. Loading a preset uses only the values it saved. Keep each ID stable and reserve its flag for one control. If a definition changes, reset or remove any unsupported values before starting. Saving the updated preset is a separate action.
 
+### Conditional controls
+
+Use `when` to activate a control based on an earlier, unconditional `choice` or `boolean`. Give its ID in `control` and use exactly one comparison, either `equals` or `notEquals`. Compare a choice with one of its listed strings and a boolean with `true` or `false`. For example, `"when": { "control": "enabled", "equals": true }` requires an explicit true value. An unset control matches no value, so `notEquals` passes even when the preset has no entry for it.
+
+For a server that disables drafting with `--spec 0`, put this fragment in `cli`.
+
+```json
+"controls": [
+  {
+    "id": "drafter", "label": "Drafter", "type": "choice", "flag": "--drafter",
+    "options": ["off", "dflash2", "mtp"], "omit": "off"
+  },
+  {
+    "id": "draftWindow", "label": "Draft window", "type": "integer", "flag": "--spec",
+    "min": 2, "when": { "control": "drafter", "notEquals": "off" }, "inactiveValue": 0
+  }
+]
+```
+
+Select `mtp`, enter a window of `4` and check **Inspect command** for `--drafter mtp --spec 4`. Select `off` and only `--spec 0` remains. Switch back to `mtp` to reuse the saved window. An older preset with neither value sends neither flag. With just a window of `4`, it sends `--spec 4` and leaves the drafter choice to the server.
+
+- `omit` names one listed choice that suppresses its own flag and value. Other controls can still compare against that choice.
+- An inactive control keeps its saved value and omits its arguments by default. Only an `integer` or `number` with `notEquals` can supply an `inactiveValue`. When the comparison fails, the host sends the flag with that literal even if the field is empty. The literal must be a safe integer or finite number of the declared type and can fall outside the active `min` and `max`.
+
 ## llama.cpp model profiles
 
 Use a profile to give a GGUF file an alias, context size or companion files. Profiles apply to the built-in **llama.cpp** engine. They cannot add flags or choose arbitrary executables.
