@@ -16,12 +16,12 @@ export async function servedModels(): Promise<string[]> {
 }
 
 // Only pass public connection fields into recipes. Never pass the whole preset.
-export function connection(status: RuntimeStatus, model: string) {
+export function connection(status: RuntimeStatus, model: string, contextBound: boolean) {
   // Some clients expand environment references or file directives inside strings.
   if (!/^[\p{L}\p{N}][\p{L}\p{N} ._+:/@-]*$/u.test(model) || model.trim() !== model) {
     throw new Error("Use a simple model alias before copying client settings.");
   }
-  const preset = status.phase === "ready" && status.preset?.runtime.modelId === model
+  const preset = contextBound && status.phase === "ready" && status.preset?.runtime.modelId === model
     ? status.preset : null;
   const context = preset?.runtime.context || undefined;
   const output = preset?.generation.maxTokens || undefined;

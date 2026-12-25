@@ -50,6 +50,19 @@ export function speculationSetting(
 
 export const generationDefaults = defaults as GenerationSettings;
 
+// Stored placeholders for fixed CLI arguments aren't evidence of server limits.
+export function runtimeBindings(cap?: BackendCapability) {
+  const args = cap?.cli?.args;
+  const sends = (token: string) => !!cap && (!args || args.includes(token));
+  return {
+    context: sends("{context}") || sends("{totalContext}"),
+    slots: sends("{concurrency}"),
+    multiplier: !!args?.includes("{totalContext}") && !sends("{concurrency}"),
+    kv: sends("{kv}"),
+    spec: sends("{spec}"),
+  };
+}
+
 // Read the same bindings the Rust planner and configuration writer use.
 export function generationBinding(
   runtime: RuntimeSettings, cap: BackendCapability, field: keyof GenerationSettings, piConfigured = false,
@@ -60,7 +73,7 @@ export function generationBinding(
   const launch = enabled || cap.cli?.args.includes(token) || cap.adapterArgs?.some(([, value]) => value === token);
   const destination = launch ? "Server"
     : cap.samplingConfig?.[field] ? "Config"
-    : field === "maxTokens" ? "Client limit"
+    : field === "maxTokens" && runtimeBindings(cap).context ? "Client limit"
     : field === "temperature" && piConfigured ? "Pi config" : "Saved only";
   return { token, optional, enabled, destination };
 }

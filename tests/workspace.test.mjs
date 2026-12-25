@@ -70,6 +70,37 @@ test("custom controls are reviewable at import and editable in Runtime without b
   }
 });
 
+test("fixed CLI arguments do not expose placeholder limits and host warnings survive No logs", async () => {
+  const server = await workspaceServer();
+  try {
+    const { EnginePanel } = await server.ssrLoadModule("/src/panels/EnginePanel.tsx");
+    const { RuntimePanel } = await server.ssrLoadModule("/src/panels/RuntimePanel.tsx");
+    const { PresetsPanel } = await server.ssrLoadModule("/src/panels/PresetsPanel.tsx");
+    const { defaultRuntime, generationDefaults, runtimeBindings } = await server.ssrLoadModule("/src/runtimeSettings.ts");
+    const { default: example } = await server.ssrLoadModule("/examples/engines/example.json");
+    const cli = { ...example.engine.cli, args: ["-m", "{model}", "--ctx-size", "4096"] };
+    const cap = { ...example.engine, cli, defaultContext: undefined };
+    const data = { capabilities: { Example: cap }, models: { Example: [{ file: "test.gguf", id: "test" }] } };
+    const runtime = defaultRuntime(data, "Example");
+    const preset = { runtime, generation: generationDefaults, name: "Saved" };
+    const render = (view, props) => renderToStaticMarkup(createElement(view, { data, runtime, ...props }));
+    assert.equal(runtime.context, 65536);
+    assert.equal(runtimeBindings(cap).context, false);
+    assert.equal(runtimeBindings({ cli: { args: ["{totalContext}"] } }).multiplier, true);
+    assert.doesNotMatch(render(EnginePanel, {}), /Context per session|Concurrent slots|KV cache precision/);
+    const panel = render(RuntimePanel, {
+      ...data, status: { phase: "ready", warnings: ["Could not update Pi"], preset },
+      actions: { noLogs: true, check: {} }, logs: ["PRIVATE LOG"],
+    });
+    assert.match(panel, /Context.*Engine managed.*KV cache.*Engine managed.*Could not update Pi/s);
+    assert.doesNotMatch(panel, /PRIVATE LOG|65.536 tokens/);
+    const list = render(PresetsPanel, { presets: [preset], generation: generationDefaults, backends: ["Example"], presetName: "" });
+    assert.doesNotMatch(list, /64K context|F16|16K output/);
+  } finally {
+    await server.close();
+  }
+});
+
 test("engine imports show launch arguments before trust and only managed definitions can be removed", async () => {
   const server = await workspaceServer();
   try {

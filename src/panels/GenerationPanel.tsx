@@ -66,7 +66,7 @@ export function GenerationPanel({
   }
 
   const temp = [...fixed, ...overrides].find(f => f.key === "temperature");
-  const summary = [`${formatTokens(generation.maxTokens)} output`,
+  const summary = [[...fixed, ...overrides].some(f => f.key === "maxTokens") ? `${formatTokens(generation.maxTokens)} output` : "",
     temp && temp.destination !== "Pi config" ? `Temp ${temp.value}` : "",
     overrides.length ? `${overrides.length} override${overrides.length === 1 ? "" : "s"}` : "",
   ].filter(Boolean).join(" · ");

@@ -1,14 +1,20 @@
 import { Glyph } from "../Glyph";
 import { useEffect, useRef, useState } from "react";
-import { formatTokens, generationFields, kvSetting, speculationSetting } from "../runtimeSettings";
-import type { BootstrapData, Backend, GenerationSettings, Preset, RuntimeSettings } from "../types";
+import { formatTokens, generationBinding, generationFields, kvSetting, runtimeBindings, speculationSetting } from "../runtimeSettings";
+import type { BootstrapData, Backend, BackendCapability, GenerationSettings, Preset, RuntimeSettings } from "../types";
 import { Panel } from "../ui";
 
 
-function suggestedName(runtime: RuntimeSettings, generation: GenerationSettings): string {
-  const model = runtime.model.replace(/\.[^.]+$/, "");
-  const spec = runtime.spec && runtime.spec !== "none" ? ` · ${runtime.spec.toUpperCase()}` : "";
-  return `${model} · ${formatTokens(runtime.context)} · ${runtime.kvType.toUpperCase()}${spec} · ${formatTokens(generation.maxTokens)} out`;
+function summary(runtime: RuntimeSettings, generation: GenerationSettings, cap: BackendCapability, name = false) {
+  const bound = runtimeBindings(cap);
+  return [
+    name && runtime.model.replace(/\.[^.]+$/, ""),
+    bound.context && formatTokens(runtime.context) + (name ? "" : " context"),
+    bound.kv && runtime.kvType.toUpperCase(),
+    runtime.spec && runtime.spec !== "none" && runtime.spec.toUpperCase(),
+    generationBinding(runtime, cap, "maxTokens").destination !== "Saved only" &&
+      formatTokens(generation.maxTokens) + (name ? " out" : " output"),
+  ].filter(Boolean).join(name ? " · " : " / ") || runtime.model;
 }
 
 function PresetDetails({ data, preset, onClose, onApply }: { data: BootstrapData; preset: Preset; onClose: () => void; onApply: (preset: Preset) => void }) {
@@ -20,10 +26,12 @@ function PresetDetails({ data, preset, onClose, onApply }: { data: BootstrapData
   const r = preset.runtime;
   const g = preset.generation;
   const kv = kvSetting(r, data.capabilities[r.backend]);
+  const bound = runtimeBindings(data.capabilities[r.backend]);
   const rows: [string, string][] = [
     ["Backend", r.backend], ["Model file", r.model], ["Model ID", r.modelId],
-    ["Context", `${r.context.toLocaleString()} tokens`], ["Concurrency", String(r.concurrency)],
-    ["KV type", r.kvType], ...(kv ? [[kv.label, kv.value] as [string, string]] : []),
+    ["Context", bound.context ? `${r.context.toLocaleString()} tokens` : "Engine managed"],
+    [bound.multiplier ? "Context multiplier" : "Concurrency", bound.slots || bound.multiplier ? String(r.concurrency) : "Engine managed"],
+    ["KV type", bound.kv ? r.kvType : "Engine managed"], ...(kv ? [[kv.label, kv.value] as [string, string]] : []),
     ["Speculation setting", speculationSetting(r, data.capabilities[r.backend],
       data.models[r.backend]?.find(model => model.file === r.model))], ["Vision", r.vision ? "On" : "Off"],
     ["Token embeddings", r.backend === "Infernix" && r.embeddingHost ? "Host RAM" : "GPU / default"],
@@ -59,7 +67,7 @@ export function PresetsPanel({ data, backends, presets, presetName, onPresetName
   useEffect(() => setFolder(runtime.backend), [runtime.backend]);
   const [selected, setSelected] = useState<Preset | null>(null);
   const visible = presets.filter((preset) => preset.runtime.backend === folder);
-  const suggestion = suggestedName(runtime, generation);
+  const suggestion = summary(runtime, generation, data.capabilities[runtime.backend], true);
   const name = presetName.trim() || runtime.model;
   const replacesPreset = presets.some(
     (preset) => preset.runtime.backend === runtime.backend && preset.name === name,
@@ -75,7 +83,7 @@ export function PresetsPanel({ data, backends, presets, presetName, onPresetName
           {visible.map((preset) => <article className="preset" key={preset.name}>
             <button type="button" className="preset-main" onClick={() => setSelected(preset)}>
               <Glyph name="presets" size={16} />
-              <span className="preset-copy"><strong>{preset.name}</strong><small>{formatTokens(preset.runtime.context)} context / {preset.runtime.kvType.toUpperCase()} / {formatTokens(preset.generation.maxTokens)} output{preset.runtime.spec && preset.runtime.spec !== "none" ? ` / ${preset.runtime.spec.toUpperCase()}` : ""}</small></span><Glyph name="arrow" size={15} /></button>
+              <span className="preset-copy"><strong>{preset.name}</strong><small>{summary(preset.runtime, preset.generation, data.capabilities[folder])}</small></span><Glyph name="arrow" size={15} /></button>
             <button type="button" className="preset-delete" disabled={busy} onClick={() => { if (window.confirm(`Delete ${preset.runtime.backend} configuration “${preset.name}”?`)) onRemove(preset.runtime.backend, preset.name); }} aria-label={`Delete ${preset.name}`}><Glyph name="trash" size={15} /></button>
           </article>)}
         </section>
