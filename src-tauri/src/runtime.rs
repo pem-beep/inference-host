@@ -46,6 +46,10 @@ struct RuntimeInner {
 }
 
 impl RuntimeInner {
+    fn can_update_clients(&self, generation: u64) -> bool {
+        self.generation == generation && self.status.phase == "ready" && self.owned.is_some()
+    }
+
     fn record_exit(&mut self, generation: u64, message: &str) -> bool {
         if self.generation != generation {
             return false;
@@ -236,7 +240,7 @@ impl RuntimeSupervisor {
             StartKind::New => "Runtime is ready on http://127.0.0.1:8080/v1",
             StartKind::Reconnected => "Reconnected runtime is ready on http://127.0.0.1:8080/v1",
         };
-        let ready = match self.wait_until_ready(generation, preset).await {
+        let ready = match self.wait_until_ready(generation, preset, &kind).await {
             Ok(ready) => ready,
             Err(error) => {
                 self.fail(generation, app, error.clone()).await;
@@ -280,7 +284,14 @@ impl RuntimeSupervisor {
             return Ok(());
         }
         for target in targets {
-            if target.write(preset).is_err() {
+            let result = {
+                let inner = self.inner.lock().await;
+                if !inner.can_update_clients(generation) {
+                    return Err("Start was cancelled or the runtime exited".into());
+                }
+                target.write(preset)
+            };
+            if result.is_err() {
                 self.warn(
                     app,
                     generation,
@@ -371,6 +382,7 @@ impl RuntimeSupervisor {
         &self,
         generation: u64,
         preset: &Preset,
+        kind: &StartKind,
     ) -> Result<endpoint::Ready, String> {
         let deadline = Instant::now() + READY_TIMEOUT;
         let mut reason = "waiting for /v1/models";
@@ -386,13 +398,36 @@ impl RuntimeSupervisor {
             }
             let probe = endpoint::check(&preset.runtime.backend, &preset.runtime.model_id);
             match timeout_at(deadline, probe).await {
-                Ok(Ok(ready)) => return Ok(ready),
+                Ok(Ok(ready)) => {
+                    self.verify_ready_owner(generation, kind).await?;
+                    return Ok(ready);
+                }
                 Ok(Err(message)) => reason = message,
                 Err(_) => break,
             }
             sleep_until(deadline.min(Instant::now() + Duration::from_millis(250))).await;
         }
         Err(format!("Runtime timed out after 120 seconds: {reason}. Select Reconnect to retry."))
+    }
+
+    // A successful endpoint probe can precede the owner's next five-second
+    // poll. Only fresh native launches have a Child waiting for immediate exit.
+    async fn verify_ready_owner(&self, generation: u64, kind: &StartKind) -> Result<(), String> {
+        let owner = {
+            let inner = self.inner.lock().await;
+            if inner.generation != generation || inner.status.phase != "starting" {
+                return Err("Start was cancelled".into());
+            }
+            inner.owned.clone().ok_or("Runtime exited")?
+        };
+        if matches!((kind, &owner), (StartKind::New, SavedOwner::Native(_))) {
+            return Ok(());
+        }
+        match owner.is_running().await {
+            Some(true) => Ok(()),
+            Some(false) => Err("Runtime exited before readiness could be confirmed.".into()),
+            None => Err("Could not verify the running container. Select Reconnect to retry.".into()),
+        }
     }
 
     async fn fail(&self, generation: u64, app: &AppHandle, message: String) {
@@ -488,6 +523,32 @@ mod tests {
         assert_eq!(status["warnings"][1], "Pi update failed");
         let stopped = serde_json::to_value(RuntimeStatus::default()).unwrap();
         assert!(stopped.get("warnings").is_none());
+    }
+
+    #[test]
+    fn reconnect_checks_the_process_even_before_its_exit_watcher_runs() {
+        let mut inner = owned("starting");
+        inner.owned = Some(
+            serde_json::from_str(r#"{"kind":"native","pid":0,"program":"fixture"}"#).unwrap(),
+        );
+        let supervisor = RuntimeSupervisor {
+            inner: Arc::new(Mutex::new(inner)),
+            ..Default::default()
+        };
+        let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        let check = supervisor.verify_ready_owner(2, &StartKind::Reconnected);
+        assert!(rt.block_on(check).is_err());
+        assert!(!rt.block_on(supervisor.inner.lock()).can_update_clients(2));
+    }
+
+    #[test]
+    fn client_writes_require_a_current_ready_owner() {
+        let mut inner = owned("ready");
+        assert!(inner.can_update_clients(2));
+        assert!(!inner.can_update_clients(1));
+        assert!(!owned("stopping").can_update_clients(2));
+        assert!(inner.record_exit(2, "exited"));
+        assert!(!inner.can_update_clients(2));
     }
 
     #[test]

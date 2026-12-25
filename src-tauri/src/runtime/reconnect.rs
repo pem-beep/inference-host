@@ -57,12 +57,14 @@ impl RuntimeSupervisor {
         }
 
         if let Some(saved) = read_saved(&paths.runtime_state)? {
+            // The previous owner can exit and another server can answer the
+            // probe. Verify the saved identity last, just before adopting it.
+            let runtime = &saved.preset.runtime;
+            let ready = super::endpoint::check(&runtime.backend, &runtime.model_id)
+                .await
+                .is_ok();
             let running = saved.owner.is_running().await;
             if running == Some(true) {
-                let runtime = &saved.preset.runtime;
-                let ready = super::endpoint::check(&runtime.backend, &runtime.model_id)
-                    .await
-                    .is_ok();
                 let generation = {
                     let mut inner = self.inner.lock().await;
                     inner.generation = inner.generation.wrapping_add(1);
