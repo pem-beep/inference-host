@@ -198,16 +198,16 @@ fn validate_import_generation(engine: &Engine, preset: &Preset) -> Result<(), St
     Ok(())
 }
 
-pub fn add_preset(path: &Path) -> Result<String, String> {
-    let source = read_json(path)?;
-    let preset: Preset = serde_json::from_str(source.trim_start_matches('\u{feff}'))
-        .map_err(|e| format!("Invalid preset: {e}"))?;
-    if preset.schema_version != 1 || preset.name.trim().is_empty() || preset.runtime.context == 0 {
-        return Err("Use a version 1 preset with a name and positive context.".into());
+fn validate_import_model(
+    model_dir: &Path,
+    strata_dir: &Path,
+    runtime: &RuntimeSettings,
+) -> Result<(), String> {
+    let (models, warnings) =
+        crate::model_catalog::catalog(model_dir, strata_dir, Some(&runtime.backend));
+    if let Some(error) = warnings.into_iter().next() {
+        return Err(error);
     }
-    let paths = offline_paths()?;
-    let runtime = &preset.runtime;
-    let models = crate::model_catalog::discover(&paths.model_dir)?;
     let model = models
         .get(&runtime.backend)
         .and_then(|entries| entries.iter().find(|m| m.file == runtime.model))
@@ -218,6 +218,19 @@ pub fn add_preset(path: &Path) -> Result<String, String> {
             model.id
         ));
     }
+    Ok(())
+}
+
+pub fn add_preset(path: &Path) -> Result<String, String> {
+    let source = read_json(path)?;
+    let preset: Preset = serde_json::from_str(source.trim_start_matches('\u{feff}'))
+        .map_err(|e| format!("Invalid preset: {e}"))?;
+    if preset.schema_version != 1 || preset.name.trim().is_empty() || preset.runtime.context == 0 {
+        return Err("Use a version 1 preset with a name and positive context.".into());
+    }
+    let paths = offline_paths()?;
+    let runtime = &preset.runtime;
+    validate_import_model(&paths.model_dir, &paths.strata_dir, runtime)?;
     validate_import_generation(&super::registry()[&runtime.backend], &preset)?;
     let quiet = paths.data_dir.join("no-logs").try_exists().unwrap_or(true);
     let plan = crate::command_builder::launch(&paths, &preset, quiet)?;
@@ -244,6 +257,32 @@ mod tests {
         }
         assert!(engine_template("bad/name", false).is_err());
         assert!(engine_template("LLAMA.CPP", true).is_err());
+    }
+
+    #[test]
+    fn preset_import_finds_the_desktop_strata_configuration_without_a_model_folder() {
+        use crate::domain::{LLAMA_CPP, STRATA};
+        let root = tempfile::tempdir().unwrap();
+        let shared = root.path().join("models");
+        let strata = root.path().join("strata");
+        fs::create_dir(&strata).unwrap();
+        let config = r#"{"model_name":"demo","tokenizer":"tok","exe":"engine","args":[]}"#;
+        fs::write(strata.join("strata-test.json"), config).unwrap();
+
+        let (models, warnings) = crate::model_catalog::catalog(&shared, &strata, None);
+        assert!(models[LLAMA_CPP].is_empty());
+        assert_eq!(warnings.len(), 1);
+        assert!(warnings[0].contains(&shared.display().to_string()));
+        let mut runtime = models[STRATA][0].runtime_defaults.clone().unwrap();
+        validate_import_model(&shared, &strata, &runtime).unwrap();
+        runtime.model_id = "wrong".into();
+        let error = validate_import_model(&shared, &strata, &runtime).unwrap_err();
+        assert!(error.contains("demo"));
+
+        runtime.backend = LLAMA_CPP.into();
+        let error = validate_import_model(&shared, &strata, &runtime).unwrap_err();
+        assert_eq!(error, warnings[0]);
+        assert!(!shared.exists());
     }
 
     #[test]
