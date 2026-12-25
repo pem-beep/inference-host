@@ -1,6 +1,6 @@
 [package]
 name = "inference-host"
-version = "0.3.0"
+version = "0.4.0"
 description = "Desktop host for local inference engines"
 authors = ["pem-beep"]
 license = "MIT"
