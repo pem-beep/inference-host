@@ -1,9 +1,14 @@
 export type Backend = string;
 
 export type EngineControlValue = number | string | boolean;
-export type EngineControl = { id: string; label: string; flag: string } & (
-  | { type: "integer" | "number"; min?: number; max?: number; default?: number }
-  | { type: "choice"; options: string[]; default?: string }
+export type EngineControl = {
+  id: string;
+  label: string;
+  flag: string;
+  when?: { control: string } & ({ equals: string | boolean } | { notEquals: string | boolean });
+} & (
+  | { type: "integer" | "number"; min?: number; max?: number; default?: number; inactiveValue?: number }
+  | { type: "choice"; options: string[]; default?: string; omit?: string }
   | { type: "boolean"; default?: boolean }
 );
 
@@ -14,6 +19,7 @@ export interface ModelInfo {
   label: string;
   backend: Backend;
   acceleration: string | null;
+  canSelectDrafter?: boolean;
   draftPresent?: boolean;
   projectorPresent?: boolean;
   runtimeDefaults?: RuntimeSettings;

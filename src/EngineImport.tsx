@@ -20,7 +20,17 @@ export function ImportReview({ preview }: { preview: EngineImportPreview }) {
   const optional = (cli.optionalArgs ?? []).map(([flag, token]) => `${argument(flag)} ${token}`);
   if (cli.kvPoolFlag) optional.push(`${argument(cli.kvPoolFlag)} <tokens | full>`);
   for (const control of cli.controls ?? []) {
-    optional.push(`${argument(control.flag)} ${controlArgument(control)} · ${argument(control.label)}`);
+    const { when } = control;
+    const details = [argument(control.label)];
+    if (control.type === "choice" && control.omit !== undefined)
+      details.push(`omit flag for ${argument(control.omit)}`);
+    if (when) {
+      const compare = "equals" in when ? `= ${argument(String(when.equals))}`
+        : `≠ ${argument(String(when.notEquals))}`;
+      details.push(`when ${when.control} ${compare}`);
+      if ("inactiveValue" in control) details.push(`otherwise ${control.inactiveValue}`);
+    }
+    optional.push(`${argument(control.flag)} ${controlArgument(control)} · ${details.join(" · ")}`);
   }
   return <>
     <div className="engine-import-summary">

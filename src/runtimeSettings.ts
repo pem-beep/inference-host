@@ -4,6 +4,7 @@ import type {
   BackendCapability,
   BootstrapData,
   EditorDraft,
+  EngineControl,
   EngineControlValue,
   GenerationSettings,
   GenerationToken,
@@ -102,6 +103,13 @@ export function setOverride(runtime: RuntimeSettings, token: GenerationToken, en
   if (enabled) overrides.add(token);
   else overrides.delete(token);
   return { ...runtime, generationOverrides: [...overrides] };
+}
+
+export function controlActive({ when }: EngineControl, runtime: RuntimeSettings) {
+  if (!when) return true;
+  const saved = runtime.controls ?? {};
+  const parent = Object.hasOwn(saved, when.control) ? saved[when.control] : undefined;
+  return "equals" in when ? parent === when.equals : parent !== when.notEquals;
 }
 
 export function setEngineControl(runtime: RuntimeSettings, id: string, value?: EngineControlValue): RuntimeSettings {
