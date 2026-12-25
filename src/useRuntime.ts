@@ -135,7 +135,8 @@ export function useRuntime() {
     },
     inspect: () => {
       if (!draft) return;
-      if (inspecting && check.error) check.retry();
+      // Files can change while the draft stays the same.
+      if (!check.pending) check.retry();
       setOutput({ inspect: draft });
     },
     testEndpoint: () => runLifecycleAction(async () =>
