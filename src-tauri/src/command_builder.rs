@@ -386,7 +386,7 @@ mod tests {
             assert_eq!(&explicit.args[plan.args.len()..], ["--temp", "0"]);
             greedy.runtime.generation_overrides.clear();
             assert_eq!(launch(&paths, &greedy, false).unwrap().args, plan.args);
-            let mut docker = restored;
+            let mut docker = restored.clone();
             docker.runtime.backend = "DockerGGUF".into();
             let plan = launch(&paths, &docker, true).unwrap();
             assert_eq!(plan.program, "docker");
@@ -396,6 +396,25 @@ mod tests {
             assert!(plan.args.contains(&"--gpus".into()));
             assert!(plan.args.contains(&format!("type=bind,source={},target=/models/my model.GGUF,readonly",dir.join("my model.GGUF").display())));
             assert!(plan.args.windows(3).any(|w| w == ["local/llama-server:latest","--model","/models/my model.GGUF"]));
+
+            // A custom native GGUF server can open sibling shards. The Docker
+            // adapter mounts a single file, even when all parts exist locally.
+            let first = "split-00001-of-00002.GGUF";
+            let second = "split-00002-of-00002.GGUF";
+            let mut native = restored;
+            native.runtime.model = first.into();
+            fs::write(dir.join(first), []).unwrap();
+            assert!(launch(&paths, &native, false).unwrap_err().contains(second));
+            fs::write(dir.join(second), []).unwrap();
+            let catalog = crate::model_catalog::discover(&dir).unwrap();
+            let files = |id: &str| catalog[id].iter().map(|m| m.file.as_str()).collect::<Vec<_>>();
+            assert_eq!(files("Example"), ["my model.GGUF", first]);
+            assert_eq!(files("DockerGGUF"), ["my model.GGUF"]);
+            assert!(launch(&paths, &native, false).is_ok());
+            native.runtime.model = second.into();
+            assert!(launch(&paths, &native, false).unwrap_err().contains(first));
+            docker.runtime.model = first.into();
+            assert!(launch(&paths, &docker, false).unwrap_err().contains("single-file GGUF"));
             return;
         }
         let dir = env::temp_dir().join(format!("inference-host engine test {}", std::process::id()));

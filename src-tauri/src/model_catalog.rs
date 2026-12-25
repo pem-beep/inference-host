@@ -40,20 +40,25 @@ fn basalt_drafters(path: &Path) -> Option<String> {
     }
 }
 
-/// Discovery offers the first shard even during a partial download. At
-/// launch, supplying the directory also checks that its siblings exist.
+/// Native servers can open sibling shards. Discovery offers the first shard
+/// during a partial download and launch checks that its siblings exist.
 fn check_shards(id: &str, file: &str, dir: Option<&Path>) -> Result<(), String> {
     let Some((stem, ext)) = file.rsplit_once('.') else { return Ok(()) };
+    let gguf = ext.eq_ignore_ascii_case("gguf");
+    if !gguf && id != INFERNIX {
+        return Ok(());
+    }
     let Some((prefix, count)) = stem.rsplit_once("-of-") else { return Ok(()) };
     let Some((base, index)) = prefix.rsplit_once('-') else { return Ok(()) };
-    if !matches!(id, LLAMA_CPP | INFERNIX)
-        || ![index, count].iter().all(|s| s.len() == 5 && s.bytes().all(|b| b.is_ascii_digit()))
-    {
+    if ![index, count].iter().all(|s| s.len() == 5 && s.bytes().all(|b| b.is_ascii_digit())) {
         return Ok(());
     }
     let count: u32 = count.parse().unwrap();
     if count < 2 {
         return Ok(());
+    }
+    if gguf && crate::engines::cli(id)?.docker.is_some() {
+        return Err(format!("{id} mounts one model file. Choose a single-file GGUF."));
     }
     if index != "00001" {
         return Err(format!("Select the first model shard: {base}-00001-of-{count:05}.{ext}"));
