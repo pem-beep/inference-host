@@ -50,6 +50,34 @@ test("engine schema validates native and Docker files and requires a binding for
     ["reserved ID", false, { type: "number", id: "constructor" }],
     ["unknown field", false, { type: "number", extra: true }],
   ]) check(label, valid, docker, (_, cli) => cli.controls = [{ ...field, ...props }]);
+  const drafter = { id: "drafter", label: "Drafter", flag: "--drafter", type: "choice", options: ["off", "dflash2", "mtp"], omit: "off" };
+  const enabled = { id: "enabled", label: "Enabled", flag: "--enable", type: "boolean" };
+  const unlessOff = { control: "drafter", notEquals: "off" };
+  const window = { id: "draftWindow", label: "Draft window", flag: "--spec", type: "integer", min: 2, when: unlessOff };
+  for (const [label, valid, props] of [
+    ["inactive integer below min", true, { inactiveValue: 0 }],
+    ["inactive number", true, { type: "number", inactiveValue: 0.5 }],
+    ["choice condition", true, { when: { control: "drafter", equals: "mtp" } }],
+    ["boolean condition", true, { when: { control: "enabled", equals: true } }],
+    ["boolean notEquals", true, { when: { control: "enabled", notEquals: false } }],
+    ["null condition", false, { when: null }],
+    ["missing parent", false, { when: { equals: true } }],
+    ["missing comparison", false, { when: { control: "drafter" } }],
+    ["both comparisons", false, { when: { ...unlessOff, equals: "mtp" } }],
+    ["unknown condition field", false, { when: { ...unlessOff, extra: true } }],
+    ["numeric comparison", false, { when: { control: "drafter", equals: 0 } }],
+    ["null comparison", false, { when: { control: "enabled", notEquals: null } }],
+    ["invalid comparison option", false, { when: { control: "drafter", equals: "--flag" } }],
+    ["omit on integer", false, { omit: "off" }],
+    ["null omit", false, { type: "choice", min: undefined, options: ["off"], omit: null }],
+    ["unconditional inactive value", false, { when: undefined, inactiveValue: 0 }],
+    ["inactive value with equals", false, { when: { control: "enabled", equals: true }, inactiveValue: 0 }],
+    ["inactive value on switch", false, { type: "boolean", min: undefined, inactiveValue: 0 }],
+    ["fractional inactive integer", false, { inactiveValue: 0.5 }],
+    ["unsafe inactive integer", false, { inactiveValue: 2 ** 53 }],
+    ["string inactive value", false, { inactiveValue: "0" }],
+    ["null inactive value", false, { inactiveValue: null }],
+  ]) check(label, valid, native, (_, cli) => cli.controls = [drafter, enabled, { ...window, ...props }]);
   check("missing KV binding", false, native, engine => engine.kvTypes.push("q8"));
   check("missing speculation binding", false, docker, engine => engine.specOptions.push("mtp"));
   check("both bindings", true, native, (engine, cli) => {

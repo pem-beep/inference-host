@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Inference Host engine definition v1",
-  "description": "One native or Docker server. The host also checks ID collisions, defaults against their choices, and conflicting optional arguments.",
+  "description": "One native or Docker server. The host also checks ID collisions, control references, option membership, defaults and conflicting arguments.",
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "id", "engine"],
@@ -68,31 +68,60 @@
     },
     "flag": { "type": "string", "pattern": "^-+[^-\\s={}\\u0000-\\u001f\\u007f-\\u009f][^\\s={}\\u0000-\\u001f\\u007f-\\u009f]*$" },
     "safeInteger": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+    "controlId": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*$", "not": { "enum": ["constructor", "prototype"] } },
+    "controlOption": { "type": "string", "pattern": "^[^-\\s{}\\u0000-\\u001f\\u007f-\\u009f][^\\s{}\\u0000-\\u001f\\u007f-\\u009f]*$" },
+    "comparisonValue": { "oneOf": [{ "type": "boolean" }, { "$ref": "#/definitions/controlOption" }] },
+    "condition": {
+      "description": "Compare an earlier unconditional choice or boolean with one of its values. An unset control satisfies only notEquals.",
+      "type": "object", "additionalProperties": false,
+      "required": ["control"],
+      "properties": {
+        "control": { "$ref": "#/definitions/controlId" },
+        "equals": { "$ref": "#/definitions/comparisonValue" },
+        "notEquals": { "$ref": "#/definitions/comparisonValue" }
+      },
+      "oneOf": [{ "required": ["equals"] }, { "required": ["notEquals"] }]
+    },
     "control": {
       "type": "object", "additionalProperties": false,
       "required": ["id", "label", "flag", "type"],
       "properties": {
-        "id": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*$", "not": { "enum": ["constructor", "prototype"] } },
+        "id": { "$ref": "#/definitions/controlId" },
         "label": { "type": "string", "pattern": "\\S", "not": { "pattern": "[\\u0000-\\u001f\\u007f-\\u009f]" } },
         "flag": { "$ref": "#/definitions/flag" },
         "type": { "enum": ["integer", "number", "choice", "boolean"] },
-        "default": { "description": "Initial value on a fresh selection. Older presets keep the flag omitted." },
+        "default": { "description": "Initial value on a fresh selection. Loading a preset does not apply defaults." },
+        "when": { "$ref": "#/definitions/condition" },
+        "omit": {
+          "description": "One listed option that suppresses this choice's flag and value.",
+          "allOf": [{ "$ref": "#/definitions/controlOption" }]
+        },
+        "inactiveValue": {
+          "description": "Send this number when notEquals fails, even outside the active range.",
+          "type": "number"
+        },
         "min": { "type": "number" },
         "max": { "type": "number" },
         "options": {
           "type": "array", "minItems": 1, "uniqueItems": true,
-          "items": { "type": "string", "pattern": "^[^-\\s{}\\u0000-\\u001f\\u007f-\\u009f][^\\s{}\\u0000-\\u001f\\u007f-\\u009f]*$" }
+          "items": { "$ref": "#/definitions/controlOption" }
         }
+      },
+      "if": { "required": ["inactiveValue"] },
+      "then": {
+        "required": ["when"],
+        "properties": { "type": { "enum": ["integer", "number"] }, "when": { "required": ["notEquals"] } }
       },
       "oneOf": [
         { "properties": {
-          "type": { "const": "integer" }, "options": false,
+          "type": { "const": "integer" }, "options": false, "omit": false,
           "min": { "$ref": "#/definitions/safeInteger" }, "max": { "$ref": "#/definitions/safeInteger" },
+          "inactiveValue": { "$ref": "#/definitions/safeInteger" },
           "default": { "$ref": "#/definitions/safeInteger" }
         } },
-        { "properties": { "type": { "const": "number" }, "options": false, "default": { "type": "number" } } },
+        { "properties": { "type": { "const": "number" }, "options": false, "omit": false, "default": { "type": "number" } } },
         { "properties": { "type": { "const": "choice" }, "min": false, "max": false, "default": { "type": "string" } }, "required": ["options"] },
-        { "properties": { "type": { "const": "boolean" }, "min": false, "max": false, "options": false, "default": { "type": "boolean" } } }
+        { "properties": { "type": { "const": "boolean" }, "min": false, "max": false, "options": false, "omit": false, "default": { "type": "boolean" } } }
       ]
     },
     "runtimeToken": {
