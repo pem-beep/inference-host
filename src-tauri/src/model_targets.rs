@@ -17,10 +17,17 @@ use serde_json::{Value, json};
 
 use crate::{domain::{LLAMA_CPP, Preset}, model_catalog::{is_fast_mtp_target, profiles}, settings::AppPaths};
 
-fn supports_vision(preset: &Preset) -> bool {
-    match preset.runtime.backend.as_str() {
-        crate::domain::NINFER | crate::domain::INFERNIX => true,
-        LLAMA_CPP => profiles::find(&preset.runtime.model).is_some_and(|p| p.projector.is_some()),
+fn vision_enabled(preset: &Preset) -> bool {
+    let runtime = &preset.runtime;
+    match runtime.backend.as_str() {
+        crate::domain::BASALT => matches!(
+            runtime.controls.get("vision").and_then(Value::as_str),
+            Some("dynamic" | "cpu")
+        ),
+        crate::domain::NINFER | crate::domain::INFERNIX => runtime.vision,
+        LLAMA_CPP => {
+            runtime.vision && profiles::find(&runtime.model).is_some_and(|p| p.projector.is_some())
+        }
         _ => false,
     }
 }
@@ -158,7 +165,7 @@ fn write_pi(path: &Path, preset: &Preset) -> Result<(), String> {
         model.insert("contextWindow".into(), context.into());
         model.insert("maxTokens".into(), output.into());
     }
-    let input = if supports_vision(preset) && preset.runtime.vision {
+    let input = if vision_enabled(preset) {
         json!(["text", "image"])
     } else {
         json!(["text"])
@@ -338,7 +345,7 @@ fn write_deepseek(path: &Path, preset: &Preset) -> Result<(), String> {
         model.remove("contextWindow");
         model.remove("maxTokens");
     }
-    let vision = preset.runtime.vision && supports_vision(preset);
+    let vision = vision_enabled(preset);
     model.insert("input".into(), Y::Sequence(if vision { vec!["text".into(), "image".into()] } else { vec!["text".into()] }));
     if let Some(default) = rows.iter_mut().find(|r| r.get("id").and_then(Y::as_str) == Some("agent-default-model"))
         .and_then(|r| r.get_mut("config")).and_then(Y::as_mapping_mut) {
@@ -389,6 +396,58 @@ mod tests {
                 reasoning_effort: "xhigh".into(),
             },
         }
+    }
+
+    #[test]
+    fn basalt_pi_and_deepseek_inputs_follow_the_vision_mode() {
+        let dir = tempfile::tempdir().unwrap();
+        let pi = dir.path().join("models.json");
+        let deepseek = dir.path().join("cordis.patch.yml");
+        let data = json!({"providers":{"inference-host":{"baseUrl":BASE_URL,"models":[]}}});
+        fs::write(&pi, data.to_string()).unwrap();
+        fs::write(dir.path().join("settings.json"), "{}").unwrap();
+        let route = json!([{"id":"llm-pi-ai","config":{"providers":{
+            "local-llm":{"baseURL":BASE_URL,"models":[{"id":"old"}]}
+        }}}]);
+        fs::write(&deepseek, serde_yaml_ng::to_string(&route).unwrap()).unwrap();
+
+        let mut active = preset("selected");
+        active.runtime.backend = crate::domain::BASALT.into();
+        for (mode, legacy, expected) in [
+            (None, true, json!(["text"])),
+            (Some("dynamic"), false, json!(["text", "image"])),
+            (Some("off"), true, json!(["text"])),
+            (Some("cpu"), false, json!(["text", "image"])),
+            (Some("unknown"), true, json!(["text"])),
+        ] {
+            active.runtime.vision = legacy;
+            if let Some(mode) = mode {
+                active.runtime.controls.insert("vision".into(), json!(mode));
+            }
+            write_pi(&pi, &active).unwrap();
+            write_deepseek(&deepseek, &active).unwrap();
+            let models: Value = serde_json::from_slice(&fs::read(&pi).unwrap()).unwrap();
+            let rows: Value = serde_yaml_ng::from_slice(&fs::read(&deepseek).unwrap()).unwrap();
+            let pi_model = &models["providers"]["inference-host"]["models"][0];
+            let ds_model = &rows[0]["config"]["providers"]["local-llm"]["models"][0];
+            assert_eq!(pi_model["input"], expected, "Pi: {mode:?}");
+            assert_eq!(ds_model["input"], expected, "DeepSeek: {mode:?}");
+        }
+    }
+
+    #[test]
+    fn basalt_vision_modes_do_not_override_other_engines() {
+        let mut active = preset("selected");
+        active.runtime.controls.insert("vision".into(), json!("cpu"));
+        for backend in [crate::domain::NINFER, crate::domain::INFERNIX] {
+            active.runtime.backend = backend.into();
+            active.runtime.vision = false;
+            assert!(!vision_enabled(&active));
+            active.runtime.vision = true;
+            assert!(vision_enabled(&active));
+        }
+        active.runtime.backend = crate::domain::STRATA.into();
+        assert!(!vision_enabled(&active));
     }
 
     #[test]
