@@ -130,7 +130,7 @@ export default function App() {
         status={status}
         logs={logs}
         onSelect={(backend, file) => {
-          if (tab === "engines" && runtime.backend === backend && runtime.model === file) {
+          if (runtime.backend === backend && runtime.model === file) {
             setTab("runtime");
             return;
           }
