@@ -130,7 +130,8 @@ export default function App() {
         status={status}
         logs={logs}
         onSelect={(backend, file) => {
-          controller.setRuntime(selectRuntimeModel(data, runtime, backend, file));
+          controller.setRuntime(file === undefined ? defaultRuntime(data, backend)
+            : selectRuntimeModel(data, runtime, backend, file));
           setTab("runtime");
         }}
         onDockerInventory={setDockerNames}
