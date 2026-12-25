@@ -83,6 +83,7 @@ pub fn build(paths: &AppPaths, preset: &Preset) -> Result<LaunchPlan, String> {
         profiles::resolve(&paths.model_dir, &runtime.model)?;
     }
     crate::model_catalog::validate_model(&runtime.backend, &runtime.model, &paths.model_dir)?;
+    crate::model_catalog::validate_basalt_drafter(runtime, &model)?;
 
     match runtime.backend.as_str() {
         NINFER => {

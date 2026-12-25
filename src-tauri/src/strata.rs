@@ -80,6 +80,7 @@ pub fn discover(dir: &Path) -> Result<Vec<ModelInfo>, String> {
             label: format!("{} [{}]", id, if low_ram { "Low RAM" } else { "Full RAM" }),
             backend: STRATA.into(),
             acceleration: None,
+            can_select_drafter: None,
             draft_present: None,
             projector_present: None,
             runtime_defaults: Some(RuntimeSettings {
