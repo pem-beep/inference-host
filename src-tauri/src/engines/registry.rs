@@ -32,12 +32,25 @@ struct LocalFile {
 #[derive(Default)]
 pub(super) struct Registry {
     pub(super) engines: BTreeMap<String, Engine>,
+    files: BTreeMap<String, String>,
     installed: Vec<String>,
     warnings: Vec<String>,
 }
 
 pub(super) static ACTIVE: LazyLock<Registry> = LazyLock::new(|| {
     let mut registry = Registry::builtins();
+    match std::env::current_exe() {
+        Ok(exe) => {
+            let paths = crate::settings::load();
+            registry.load_bundled(
+                &exe.with_file_name("engines"),
+                &[&paths.model_dir, &paths.strata_dir],
+            );
+        }
+        Err(e) => registry.warnings.push(format!(
+            "Cannot locate engine files: {e}. Using built-in definitions."
+        )),
+    }
     if let Some(dir) = crate::settings::path_override("INFERENCE_HOST_ENGINE_DIR") {
         registry.load_dir(&dir);
     }
@@ -49,6 +62,10 @@ pub(super) static ACTIVE: LazyLock<Registry> = LazyLock::new(|| {
 
 pub(crate) fn installed_ids() -> &'static [String] {
     &ACTIVE.installed
+}
+
+pub(crate) fn engine_files() -> &'static BTreeMap<String, String> {
+    &ACTIVE.files
 }
 
 pub fn registry() -> &'static BTreeMap<String, Engine> {
@@ -70,6 +87,63 @@ impl Registry {
             registry.engines.insert(id, engine);
         }
         registry
+    }
+
+    // Only the known files in the trusted application directory can replace
+    // built-ins. Custom IDs still go through explicit import or the manual dir.
+    fn load_bundled(&mut self, dir: &Path, model_dirs: &[&Path]) {
+        match dir.symlink_metadata() {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
+            Ok(meta) if meta.is_dir() => {}
+            _ => {
+                self.warnings.push(
+                    "Cannot read engines/ as a regular directory. Using built-in definitions."
+                        .into(),
+                );
+                return;
+            }
+        }
+        let safe = dir.canonicalize().is_ok_and(|resolved| {
+            resolved.file_name() == dir.file_name()
+                && dir.parent().and_then(|p| p.canonicalize().ok()).as_deref() == resolved.parent()
+                && !model_dirs
+                    .iter()
+                    .filter_map(|p| p.canonicalize().ok())
+                    .any(|p| resolved.starts_with(p))
+        });
+        if !safe {
+            self.warnings.push("Keep engines/ beside the application and outside model folders. Using built-in definitions.".into());
+            return;
+        }
+        for &(id, name, _) in BUILTINS {
+            let path = dir.join(name);
+            let relative = format!("engines/{name}");
+            let result = match path.symlink_metadata() {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(e) => Err(e.to_string()),
+                Ok(meta) if !meta.is_file() => Err("Expected a regular file".into()),
+                Ok(_) => self.read_update(id, &path),
+            };
+            match result {
+                Ok(engine) => {
+                    self.engines.insert(id.into(), engine);
+                    self.files.insert(id.into(), relative);
+                }
+                Err(e) => self.warnings.push(format!(
+                    "{relative}: {e}. Using the built-in {id} definition."
+                )),
+            }
+        }
+    }
+
+    fn read_update(&self, expected: &str, path: &Path) -> Result<Engine, String> {
+        let source = super::preview::read_json(path)?;
+        let (id, engine) = Self::default().parse(&source)?;
+        if id != expected {
+            return Err(format!("Expected engine ID {expected}"));
+        }
+        engine.validate_update(&self.engines[expected])?;
+        Ok(engine)
     }
 
     // Preserve the precedence of built-ins and existing manual definitions.
@@ -165,6 +239,82 @@ mod tests {
     use super::*;
 
     const EXAMPLE: &str = include_str!("../../../examples/engines/example.json");
+
+    #[test]
+    fn bundled_files_preserve_the_embedded_capabilities_and_custom_imports() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut registry = Registry::builtins();
+        let before = serde_json::to_value(&registry.engines).unwrap();
+        for &(_, name, source) in BUILTINS {
+            fs::write(dir.path().join(name), source).unwrap();
+        }
+        fs::write(dir.path().join("unrelated.json"), EXAMPLE).unwrap();
+        registry.load_bundled(dir.path(), &[]);
+        assert!(registry.warnings.is_empty(), "{:?}", registry.warnings);
+        assert_eq!(registry.files.len(), 5);
+        assert_eq!(serde_json::to_value(&registry.engines).unwrap(), before);
+        assert!(registry.add(BUILTINS[0].2).is_err());
+        registry.add(EXAMPLE).unwrap();
+    }
+
+    #[test]
+    fn updated_control_changes_new_selections_without_changing_old_launches() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut registry = Registry::builtins();
+        let mut file: serde_json::Value =
+            serde_json::from_str(include_str!("../../../engines/basalt.json")).unwrap();
+        file["engine"]["cli"]["controls"].as_array_mut().unwrap().push(serde_json::json!({
+            "id": "workers", "label": "Workers", "type": "integer", "default": 4, "flag": "--workers"
+        }));
+        let path = dir.path().join("basalt.json");
+        fs::write(&path, file.to_string()).unwrap();
+        registry.load_bundled(dir.path(), &[]);
+        assert_eq!(registry.files[BASALT], "engines/basalt.json");
+        fs::write(path, "{}").unwrap(); // The startup snapshot stays fixed.
+        let cli = registry.engines[BASALT].cli.as_ref().unwrap();
+        let mut args = Vec::new();
+        cli.append_controls(&BTreeMap::new(), &mut args).unwrap();
+        assert!(args.is_empty());
+        cli.append_controls(&cli.control_defaults(), &mut args)
+            .unwrap();
+        assert_eq!(args, ["--workers", "4"]);
+    }
+
+    #[test]
+    fn broken_or_misplaced_files_fall_back_independently() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut registry = Registry::builtins();
+        registry.load_bundled(&dir.path().join("absent"), &[]);
+        assert!(registry.warnings.is_empty());
+        let basalt = include_str!("../../../engines/basalt.json");
+        fs::write(dir.path().join("basalt.json"), basalt).unwrap();
+        fs::write(dir.path().join("strata.json"), basalt).unwrap();
+        fs::write(dir.path().join("infernix.json"), "bad JSON").unwrap();
+        fs::write(dir.path().join("ninfer.json"), " ".repeat(256 * 1024 + 1)).unwrap();
+        registry.load_bundled(dir.path(), &[]);
+        assert_eq!(registry.warnings.len(), 3);
+        assert_eq!(registry.files.len(), 1);
+        assert!(registry.files.contains_key(BASALT));
+        assert_eq!(registry.engines.len(), 5);
+        assert!(registry.engines[STRATA].sampling_config.is_some());
+    }
+
+    #[test]
+    fn model_directories_and_non_files_cannot_supply_bundled_definitions() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut registry = Registry::builtins();
+        let path = dir.path().join("basalt.json");
+        fs::write(&path, include_str!("../../../engines/basalt.json")).unwrap();
+        registry.load_bundled(dir.path(), &[dir.path()]);
+        assert!(registry.files.is_empty());
+        assert_eq!(registry.warnings.len(), 1);
+        fs::create_dir(dir.path().join("strata.json")).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&path, dir.path().join("ninfer.json")).unwrap();
+        registry.load_bundled(dir.path(), &[]);
+        assert_eq!(registry.files.len(), 1);
+        assert_eq!(registry.warnings.len(), if cfg!(unix) { 3 } else { 2 });
+    }
 
     #[test]
     fn editor_schema_is_an_inert_string() {

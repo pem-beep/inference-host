@@ -118,7 +118,7 @@ pub fn engine_template(id: &str, docker: bool) -> Result<String, String> {
     serde_json::to_string_pretty(&json).map_err(|e| e.to_string())
 }
 
-fn read_json(path: &Path) -> Result<String, String> {
+pub(super) fn read_json(path: &Path) -> Result<String, String> {
     if !path.is_file() {
         return Err(format!("Choose a JSON file: {}", path.display()));
     }

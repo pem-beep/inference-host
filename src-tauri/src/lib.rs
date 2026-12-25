@@ -50,6 +50,7 @@ async fn bootstrap(app: AppHandle, state: State<'_, AppState>) -> Result<Bootstr
         locked_keys: setup::locked_keys(),
         ninfer_docker: paths.ninfer.validate().ok().map(|_| paths.ninfer.clone()),
         engine_warnings: warnings,
+        engine_files: engines::engine_files(),
         installed_engines: engines::installed_ids(),
         engine_paths: engines::configured_paths(&paths),
         no_logs: state.runtime.no_logs().await,
