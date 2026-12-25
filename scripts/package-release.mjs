@@ -3,10 +3,13 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import sources from "./source-files.json" with { type: "json" };
 
 // Git for Windows may put GNU tar first on PATH. Windows ships a ZIP-capable bsdtar.
 const windows = process.platform === "win32";
 const tar = windows ? join(process.env.SystemRoot, "System32", "tar.exe") : "tar";
+// Only ship definitions reviewed for source export. A checkout can have local JSON files too.
+const definitions = sources.filter(path => /^engines\/[\w.-]+\.json$/.test(path));
 
 export function packageRelease(root, metadata) {
   if ((!windows && process.platform !== "linux") || process.arch !== "x64") {
@@ -24,6 +27,7 @@ export function packageRelease(root, metadata) {
     [join(root, "src", "fonts", "NOTICES.txt"), "FONT-NOTICES.txt", 0o644],
     [join(root, "THIRD-PARTY-NOTICES.txt"), "THIRD-PARTY-NOTICES.txt", 0o644],
     [join(root, "skills/inference-host/SKILL.md"), "skills/inference-host/SKILL.md", 0o644],
+    ...definitions.map(path => [join(root, path), path, 0o644]),
   ];
   const stage = mkdtempSync(join(root, ".package-"));
   try {
