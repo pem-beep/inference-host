@@ -51,26 +51,7 @@ async fn bootstrap(app: AppHandle, state: State<'_, AppState>) -> Result<Bootstr
         Vec::new()
     });
     models.insert(domain::STRATA.into(), prepared);
-    let mut presets = state.presets.load()?;
-    // Migrate legacy shared ids. For llama.cpp the alias is a launch argument
-    // saved in the preset. Adding or removing a profile must not rewrite it.
-    let mut changed = false;
-    for preset in &mut presets {
-        if preset.runtime.backend == domain::LLAMA_CPP {
-            continue;
-        }
-        if let Some(entry) = models
-            .get(&preset.runtime.backend)
-            .and_then(|list| list.iter().find(|model| model.file == preset.runtime.model))
-            && entry.id != preset.runtime.model_id
-        {
-            preset.runtime.model_id = entry.id.clone();
-            changed = true;
-        }
-    }
-    if changed {
-        state.presets.save_all(&presets)?;
-    }
+    let presets = state.presets.for_desktop(&models, &mut warnings);
     Ok(BootstrapData {
         model_dir_exists: paths.model_dir.is_dir(),
         locked_keys: setup::locked_keys(),
