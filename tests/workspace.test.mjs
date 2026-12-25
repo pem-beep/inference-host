@@ -189,10 +189,10 @@ test("production workspace exposes hosting and storage controls", async () => {
     assert.equal(settingsForStatus(onlyBasalt, data.status).runtime.backend, "Basalt");
     assert.ok(data.capabilities.NInfer);
     const { Track } = await server.ssrLoadModule("/src/Track.tsx");
-    const renderMonitor = (backend, capabilities) => renderToStaticMarkup(createElement(Track, {
+    const renderMonitor = (backend, capabilities, noLogs = true) => renderToStaticMarkup(createElement(Track, {
       capabilities,
       status: { ...data.status, phase: "ready", backend },
-      noLogs: true, logs: ["private test line"],
+      noLogs, logs: ["private test line"],
     }));
     const monitor = renderMonitor("Basalt", data.capabilities);
     const { draftSummary } = await server.ssrLoadModule("/src/Performance.tsx");
@@ -270,7 +270,14 @@ test("production workspace exposes hosting and storage controls", async () => {
     assert.equal(speculationSetting({ backend: "Infernix", spec: "none" }, data.capabilities.Infernix), "OFF");
     assert.equal(speculationSetting({ backend: "NInfer", spec: "none" }, data.capabilities.NInfer), "Engine default");
     const { default: example } = await server.ssrLoadModule("/examples/engines/example.json");
-    assert.match(renderMonitor(example.id, { [example.id]: example.engine }), /Avg decode/);
+    for (const noLogs of [true, false]) {
+      for (const id of ["llama.cpp", "Basalt", example.id]) {
+        const view = renderMonitor(id, { ...data.capabilities, [example.id]: example.engine }, noLogs);
+        assert.match(view, /Numeric metrics.*Avg decode/s);
+        assert.equal(view.includes("Event log"), !noLogs);
+      }
+    }
+    assert.match(renderMonitor("NInfer", data.capabilities, false), /Engine logs.*unknown/s);
     assert.doesNotMatch(renderMonitor("Basalt", { Basalt: {} }), /Avg decode/);
     assert.match(monitor, /Avg decode.*Prefill.*Avg first token/s);
     assert.doesNotMatch(monitor, /Event log|private test line|No logs/);

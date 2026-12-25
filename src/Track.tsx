@@ -86,7 +86,7 @@ export function Track({ logs, status, noLogs, capabilities }: TrackProps) {
 
   useEffect(() => { previous.current = parsed.events; }, [parsed.events]);
   const busy = parsed.throughput ? parsed.throughput.running > 0 : false;
-  const numeric = noLogs || (!!status.backend && capabilities[status.backend]?.cli?.metrics === "basalt");
+  const numeric = noLogs || !!(status.backend && capabilities[status.backend]?.cli?.metrics);
   const online = status.phase === "ready" || status.phase === "connected";
   // While generating, show the engine's live 5s window. When idle that window
   // decays toward zero — fall back to the exact per-request numbers from the
@@ -116,7 +116,7 @@ export function Track({ logs, status, noLogs, capabilities }: TrackProps) {
         <div className="track-cell">
           <span>State</span>
           <strong className={busy ? "hot" : ""}>
-            {!online ? "offline" : noLogs ? "untracked" : busy ? "generating" : "idle"}
+            {!online ? "offline" : busy ? "generating" : parsed.throughput || parsed.lastDone ? "idle" : "unknown"}
           </strong>
         </div>
         <div className="track-cell">
@@ -133,7 +133,7 @@ export function Track({ logs, status, noLogs, capabilities }: TrackProps) {
         </div>
         <div className="track-cell">
           <span>Requests</span>
-          <strong>{String(parsed.requests)}</strong>
+          <strong>{parsed.feed.length ? parsed.requests : "—"}</strong>
         </div>
         <div className="track-cell">
           <span>Last req</span>
