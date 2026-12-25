@@ -27,7 +27,7 @@ $preview = & $app --check-engine Nova.json | ConvertFrom-Json
 $preview | ConvertTo-Json -Depth 32
 ```
 
-**Linux** · Use the extracted Linux executable. The leading `./` matters when the folder is outside `PATH`. Check execute permission on both the host and any native server.
+**Linux** · The CLI uses the desktop binary and needs the same [runtime libraries](https://github.com/pem-beep/inference-host/blob/main/docs/README.md#linux-desktop), including WebKitGTK. Run the extracted binary with `./` and check execute permission on both the host and any native server.
 
 ```sh
 ./inference-host --engine-template Nova > Nova.json
@@ -47,6 +47,10 @@ Replace `Nova` with a unique stable ID beginning with a letter. Append `--docker
 ## Install and save
 
 For a setup request, use the reviewed definition and the user's chosen server. For a preview request, stop here. Do imports serially with the desktop fully quit. Leave any active workload running unless the user requested a stop. Minimize keeps the host open.
+
+Engine import requires the default settings location or a file named `settings.local.toml`. If a different filename is intentional, keep it and use a trusted folder selected by `INFERENCE_HOST_ENGINE_DIR` instead of **Add engine**. Keep that variable set for preset import and desktop launches.
+
+Select the main weights. A matching extension can also identify a draft model or vision projector. For split GGUFs, select the first shard and verify every part is present. The single-file Docker adapter cannot mount split models.
 
 1. Import the reviewed definition with the **Add engine** command below. This copies it locally. Skip this step for an existing engine. A duplicate ID is a conflict. Never remove an existing definition to make room.
 2. For native servers, bind the executable locally. Use **Local setup** or add the lowercase key matching `cli.env` to the local settings, e.g. `nova_server = "/opt/nova/bin/server"`. Use absolute paths with forward slashes. Preserve other lines and existing values. Check the shared `model_dir` or `INFERENCE_HOST_MODEL_DIR` before changing paths. Avoid redirecting other engines. Docker needs no executable setting.
