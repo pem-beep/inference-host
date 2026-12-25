@@ -213,6 +213,27 @@ test("first-run setup guides local paths without masking locked or existing sett
   }
 });
 
+test("Engines identifies the active definition for each desktop engine", async () => {
+  const server = await workspaceServer();
+  try {
+    const { default: Inventory } = await server.ssrLoadModule("/src/Inventory.tsx");
+    const { previewCapabilities } = await server.ssrLoadModule("/src/engines.ts");
+    const { default: example } = await server.ssrLoadModule("/examples/engines/example.json");
+    const view = (id, engineFiles, installedEngines = []) => renderToStaticMarkup(createElement(Inventory, {
+      tab: "engines", status: { phase: "stopped" },
+      data: { capabilities: { [id]: previewCapabilities[id] ?? example.engine }, models: { [id]: [] },
+        engineWarnings: [], engineFiles, installedEngines },
+    }));
+    assert.match(view("Basalt", { Basalt: "engines/basalt.json" }), /Definition<\/dt><dd><code>engines\/basalt\.json/);
+    assert.match(view("Basalt", {}), /Definition<\/dt><dd>Built-in fallback/);
+    assert.match(view("Example", {}, ["Example"]), /Definition<\/dt><dd>Imported/);
+    assert.match(view("Example", {}), /Definition<\/dt><dd>Custom/);
+    assert.doesNotMatch(view("Basalt"), /<dt>Definition<\/dt>/);
+  } finally {
+    await server.close();
+  }
+});
+
 test("production workspace exposes hosting and storage controls", async () => {
   const server = await workspaceServer();
   try {

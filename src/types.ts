@@ -120,6 +120,8 @@ export interface RuntimeStatus {
 export interface BootstrapData {
   /** Definitions managed by the desktop app when it last started. */
   installedEngines?: string[];
+  /** Active portable definitions, with paths relative to the executable. */
+  engineFiles?: Record<string, string>;
   pendingEngines?: string[];
   lockedKeys?: string[];
   modelDirExists?: boolean;

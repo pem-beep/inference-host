@@ -4,7 +4,7 @@ import { Glyph } from "./Glyph";
 import { useState } from "react";
 import { loadBootstrap } from "./api";
 import { DockerModels } from "./DockerModels";
-import { engineIds, modelFormats } from "./engines";
+import { engineIds, modelFormats, previewCapabilities } from "./engines";
 import type { BackendCapability, BootstrapData, ModelInfo, RuntimeSettings, RuntimeStatus } from "./types";
 
 // Quantization tags describe filenames only. Never use them for launch decisions.
@@ -162,7 +162,6 @@ function EngineBrowser({ data, status, current, onSelect, busy, storage }: Engin
 }
 
 function EngineDetail({ id, data, status, current, onSelect }: EngineProps & { id: string }) {
-  const engine = data.capabilities[id];
   const models = data.models[id];
   const initialFile = current?.backend === id ? current.model : status.backend === id ? status.model : null;
   const [file, setFile] = useState(initialFile);
@@ -190,7 +189,7 @@ function EngineDetail({ id, data, status, current, onSelect }: EngineProps & { i
         })}
       </div> : <p>No matches. Check the setup below, then rescan in Models.</p>}
     </fieldset>
-    <Capabilities id={id} engine={engine} model={model} paths={data.enginePaths} ninfer={data.ninferDocker} />
+    <Capabilities id={id} model={model} data={data} />
   </article>;
 }
 
@@ -229,13 +228,9 @@ export function engineCapabilities(id: string, engine: BackendCapability, model?
   return { formats, kv, methods, evidence, variable, image, speculation, reference: engineReference(id, fast) };
 }
 
-function Capabilities({ id, engine, model, paths, ninfer }: {
-  ninfer?: BootstrapData["ninferDocker"];
-  id: string;
-  engine: BackendCapability;
-  model?: ModelInfo;
-  paths?: BootstrapData['enginePaths'];
-}) {
+function Capabilities({ id, model, data }: { id: string; model?: ModelInfo; data: BootstrapData }) {
+  const { enginePaths: paths, ninferDocker: ninfer, engineFiles, installedEngines } = data;
+  const engine = data.capabilities[id];
   const cli = engine.cli;
   const { formats, kv, speculation, evidence, variable, image, reference } = engineCapabilities(id, engine, model);
   const location = paths?.[variable];
@@ -245,6 +240,11 @@ function Capabilities({ id, engine, model, paths, ninfer }: {
     <section className="capabilities">
       <h4><Glyph name="engines" />Inference Host controls</h4>
       <dl>
+        {engineFiles && <div><dt>Definition</dt><dd>
+          {Object.hasOwn(engineFiles, id) ? <code>{engineFiles[id]}</code>
+            : Object.hasOwn(previewCapabilities, id) ? "Built-in fallback"
+            : installedEngines?.includes(id) ? "Imported" : "Custom"}
+        </dd></div>}
         <div><dt>Launch method</dt><dd>{docker ? "Docker" : "Native"}</dd></div>
         <div><dt>{id === "Strata" ? "Configuration files" : "Model formats"}</dt>
           <dd>{formats.map(format => <code key={format}>{format}</code>)}</dd></div>
