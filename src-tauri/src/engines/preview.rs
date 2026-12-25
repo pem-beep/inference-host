@@ -1,6 +1,6 @@
 //! Template and offline preview use only built-ins. Explicit imports use
 //! the configured machine paths. None of these commands start a server.
-use super::{Engine, registry::Registry};
+use super::{Argument, Engine, GenerationToken, registry::Registry};
 use crate::domain::{GenerationSettings, LaunchPlan, Preset, RuntimeSettings};
 use serde::Serialize;
 use std::{fs::File, io::Read, path::Path};
@@ -163,6 +163,41 @@ pub fn add_engine(path: &Path) -> Result<String, String> {
     Ok(serde_json::json!({ "added": sample.id, "restartRequired": true }).to_string())
 }
 
+// Reject new imports whose command would change when opened in Runtime.
+// Older saved presets still use the editor's existing fallbacks.
+fn validate_import_generation(engine: &Engine, preset: &Preset) -> Result<(), String> {
+    let overrides = &preset.runtime.generation_overrides;
+    let cli = engine.cli.as_ref();
+    for token in overrides {
+        if !cli.is_some_and(|c| c.optional_args.iter().any(|(_, t)| t == token)) {
+            return Err(format!(
+                "Remove {} from runtime.generationOverrides. This engine has no such optional argument.",
+                serde_json::json!(token)
+            ));
+        }
+    }
+    let effort_bound = overrides.contains(&GenerationToken::ReasoningEffort)
+        || cli.is_some_and(|c| {
+            c.args
+                .iter()
+                .any(|arg| matches!(arg, Argument::Generation(GenerationToken::ReasoningEffort)))
+        });
+    if effort_bound {
+        let effort = &preset.generation.reasoning_effort;
+        // Same fallback as generationEffortsFor in runtimeSettings.ts.
+        let supported = match &engine.generation_efforts {
+            Some(levels) => levels.contains(effort),
+            None => matches!(effort.as_str(), "low" | "medium" | "high" | "xhigh"),
+        };
+        if !supported {
+            return Err(format!(
+                "Unsupported generation.reasoningEffort {effort:?} for this engine."
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub fn add_preset(path: &Path) -> Result<String, String> {
     let source = read_json(path)?;
     let preset: Preset = serde_json::from_str(source.trim_start_matches('\u{feff}'))
@@ -183,6 +218,7 @@ pub fn add_preset(path: &Path) -> Result<String, String> {
             model.id
         ));
     }
+    validate_import_generation(&super::registry()[&runtime.backend], &preset)?;
     let quiet = paths.data_dir.join("no-logs").try_exists().unwrap_or(true);
     let plan = crate::command_builder::launch(&paths, &preset, quiet)?;
     crate::preset_store::PresetStore::new(paths.data_dir).add(&preset)?;
@@ -208,6 +244,44 @@ mod tests {
         }
         assert!(engine_template("bad/name", false).is_err());
         assert!(engine_template("LLAMA.CPP", true).is_err());
+    }
+
+    #[test]
+    fn preset_import_checks_only_active_generation_bindings() {
+        let text = engine_template("TestEngine", false).unwrap();
+        let sample = preview(&Registry::builtins(), &text).unwrap();
+        let (mut engine, mut preset) = (sample.engine, sample.preset);
+        engine.generation_efforts = Some(vec!["low".into()]);
+        preset.generation.reasoning_effort = "high".into();
+        preset.runtime.generation_overrides = vec![GenerationToken::Temperature];
+        validate_import_generation(&engine, &preset).unwrap();
+
+        preset.runtime.generation_overrides = vec![GenerationToken::ReasoningEffort];
+        let err = validate_import_generation(&engine, &preset).unwrap_err();
+        assert!(err.contains("generationOverrides"));
+        let cli = engine.cli.as_mut().unwrap();
+        cli.optional_args = vec![("--effort".into(), GenerationToken::ReasoningEffort)];
+        let err = validate_import_generation(&engine, &preset).unwrap_err();
+        assert!(err.contains("reasoningEffort"));
+        preset.generation.reasoning_effort = "low".into();
+        validate_import_generation(&engine, &preset).unwrap();
+    }
+
+    #[test]
+    fn preset_import_checks_required_effort_with_and_without_explicit_choices() {
+        let text = engine_template("TestEngine", true).unwrap();
+        let sample = preview(&Registry::builtins(), &text).unwrap();
+        let (mut engine, mut preset) = (sample.engine, sample.preset);
+        let cli = engine.cli.as_mut().unwrap();
+        cli.args
+            .push(Argument::Generation(GenerationToken::ReasoningEffort));
+        preset.generation.reasoning_effort = "high".into();
+        engine.generation_efforts = Some(vec!["low".into()]);
+        assert!(validate_import_generation(&engine, &preset).is_err());
+        engine.generation_efforts = None;
+        validate_import_generation(&engine, &preset).unwrap();
+        preset.generation.reasoning_effort = "none".into();
+        assert!(validate_import_generation(&engine, &preset).is_err());
     }
 
     #[test]
