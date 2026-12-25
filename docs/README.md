@@ -100,7 +100,9 @@ Open **Generation defaults** and choose **Add setting** to specify an optional v
 
 In preset details, **Server** values go into the launch command and **Config** values go into Strata’s generated configuration. **Client limit** supplies output limits to compatible client configurations. The optional Pi writer also copies the saved temperature, even when the server uses its default. See [generation settings by engine](COMPATIBILITY.md#generation-settings) for supported ranges.
 
-In this example, the Coding preset gives Basalt a 128K context and a 16K output limit. The pack includes DFlash2 and MTP. **Engine default** means Basalt chooses the drafter.
+In this example, the Coding preset gives Basalt a 128K context and a 16K output limit. **Automatic** (shown as Engine default below) lets Basalt choose the drafter. To compare modes on a compatible pack, choose DFlash2, MTP or Off and restart. Off keeps your saved draft window for the next time you enable drafting.
+
+**KV cache precision** is separate from the model’s weight format. Start with INT8 and try NVFP4 for a smaller cache on compatible hardware. Check [Basalt compatibility](COMPATIBILITY.md#kv-cache-and-drafting) before enabling vision or changing memory settings.
 
 ![Full Runtime page showing the running model, engine settings, saved presets and generation controls](images/runtime-full.png)
 
