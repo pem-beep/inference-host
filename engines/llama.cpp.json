@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "llama.cpp",
+  "engine": {
+    "summary": "Native / GGUF",
+    "kvTypes": ["f16", "q8_0", "q5_1", "q5_0", "q4_1", "q4_0", "iq4_nl", "bf16", "f32"], "defaultKvType": "f16",
+    "specOptions": ["none"], "defaultSpec": "none",
+    "cli": {
+      "extension": "gguf", "metrics": "llama.cpp", "env": "LLAMA_SERVER",
+      "args": [
+        "-m", "{model}", "--metrics", "--host", "127.0.0.1", "--port", "8080",
+        "--ctx-size", "{totalContext}", "--parallel", "{concurrency}",
+        "-ngl", "999", "-ctk", "{kv}", "-ctv", "{kv}", "-fa", "on", "--jinja",
+        "--n-predict", "{maxTokens}", "--temp", "{temperature}",
+        "--top-k", "{topK}", "--top-p", "{topP}", "--min-p", "{minP}",
+        "--presence-penalty", "{presencePenalty}", "--frequency-penalty", "{frequencyPenalty}",
+        "--repeat-penalty", "{repeatPenalty}", "--alias", "{alias}"
+      ],
+      "optionalArgs": [["--reasoning-effort", "{reasoningEffort}"]]
+    }
+  }
+}

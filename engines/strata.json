@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "id": "Strata",
+  "engine": {
+    "defaultContext": 32768,
+    "generationEfforts": ["none", "low", "medium", "high"],
+    "summary": "Native / RAM + GPU",
+    "kvTypes": ["int8", "fp16", "q4_0", "k8v4"], "defaultKvType": "int8",
+    "specOptions": ["mtp4"], "defaultSpec": "mtp4",
+    "samplingConfig": {
+      "temperature": "temperature", "topK": "top_k", "topP": "top_p", "minP": "min_p",
+      "presencePenalty": "presence_penalty", "frequencyPenalty": "frequency_penalty",
+      "repeatPenalty": "repetition_penalty"
+    }
+  }
+}
