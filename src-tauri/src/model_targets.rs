@@ -5,7 +5,7 @@
 //! it up. Targets are plain files:
 //!
 //! * Pi     -> ~/.pi/agent/models.json (+ settings.json default)
-//! * Hermes -> %APPDATA%/hermes/config.yaml (model.default + custom_providers)
+//! * Hermes -> config.yaml (providers.inference-host or legacy local provider)
 //! * DeepSeek -> cordis.patch.yml (local-llm route)
 //!
 //! Adding a new agent means adding a `Kind` variant with its writer; call
@@ -190,9 +190,23 @@ fn write_pi(path: &Path, preset: &Preset) -> Result<(), String> {
         .map_err(|error| format!("Could not write {}: {error}", path.display()))
 }
 
-/// Hermes: point model.default at the active model and upsert the local
-/// custom provider in config.yaml.
+fn update_hermes_model(entry: &mut serde_yaml_ng::Mapping, key: &str, preset: &Preset) {
+    let changed = entry.get(key).and_then(serde_yaml_ng::Value::as_str)
+        != Some(preset.runtime.model_id.as_str());
+    entry.insert(key.into(), preset.runtime.model_id.clone().into());
+    if let Some((context, output)) = client_limits(preset) {
+        entry.insert("context_length".into(), context.into());
+        if key == "default" || entry.contains_key("max_tokens") {
+            entry.insert("max_tokens".into(), output.into());
+        }
+    } else if changed {
+        entry.remove("context_length");
+        entry.remove("max_tokens");
+    }
+}
+
 fn write_hermes(path: &Path, preset: &Preset) -> Result<(), String> {
+    use serde_yaml_ng::Value as Y;
     if !path.is_file() {
         return Err(format!("Hermes config file not found: {}", path.display()));
     }
@@ -204,23 +218,51 @@ fn write_hermes(path: &Path, preset: &Preset) -> Result<(), String> {
         .as_mapping_mut()
         .ok_or_else(|| "Hermes config root is not a mapping".to_owned())?;
 
-    let model = root
-        .get_mut("model")
-        .and_then(serde_yaml_ng::Value::as_mapping_mut)
-        .ok_or_else(|| "Hermes config model section is not a mapping".to_owned())?;
-    let local = match model.get("base_url") {
-        Some(url) => url.as_str().is_some_and(is_local_endpoint),
-        None => model.get("provider").is_none_or(|name| name.as_str() == Some("custom")),
-    };
-    if !local {
-        return Err("Hermes model is configured for a different endpoint".into());
-    }
-    model.insert("default".into(), preset.runtime.model_id.clone().into());
-    model.insert("base_url".into(), BASE_URL.into());
-    if let Some((_, output)) = client_limits(preset) {
-        model.insert("max_tokens".into(), output.into());
+    let generated = root.get_mut("providers")
+        .and_then(|providers| providers.get_mut("inference-host"))
+        .and_then(Y::as_mapping_mut)
+        .filter(|entry| entry.get("api").and_then(Y::as_str).is_some_and(is_local_endpoint));
+    let has_local_recipe = generated.is_some();
+    if let Some(entry) = generated {
+        update_hermes_model(entry, "default_model", preset);
     }
 
+    // Only infer a legacy route without a URL when a single local custom provider
+    // unambiguously matches the selected model.
+    let custom = root.get("custom_providers").and_then(Y::as_sequence)
+        .filter(|entries| entries.len() == 1)
+        .and_then(|entries| entries.first())
+        .filter(|entry| entry.get("base_url").and_then(Y::as_str).is_some_and(is_local_endpoint));
+    let selected_custom = custom.is_some_and(|entry| {
+        let current = root.get("model").and_then(|model| model.get("default")).and_then(Y::as_str);
+        current.is_some() && current == entry.get("model").and_then(Y::as_str)
+    });
+    let mut legacy = false;
+    if let Some(model) = root.get_mut("model").and_then(Y::as_mapping_mut) {
+        let provider = model.get("provider").and_then(Y::as_str);
+        let endpoint = model.get("base_url");
+        let linked = has_local_recipe && provider == Some("inference-host")
+            && endpoint.is_none_or(|url| url.as_str().is_some_and(is_local_endpoint));
+        legacy = matches!(provider, None | Some("custom"))
+            && endpoint.map_or(selected_custom, |url| url.as_str().is_some_and(is_local_endpoint));
+        if linked || legacy {
+            update_hermes_model(model, "default", preset);
+        }
+    }
+    if legacy {
+        update_hermes_custom(root, preset)?;
+    } else if !has_local_recipe {
+        return Err("Hermes needs a provider at the local endpoint".into());
+    }
+
+    let output = serde_yaml_ng::to_string(&root)
+        .map_err(|error| format!("Could not serialize Hermes config: {error}"))?;
+    backup_file(path, &source)?;
+    fs::write(path, format!("{output}\n"))
+        .map_err(|error| format!("Could not write {}: {error}", path.display()))
+}
+
+fn update_hermes_custom(root: &mut serde_yaml_ng::Mapping, preset: &Preset) -> Result<(), String> {
     let providers = root
         .entry("custom_providers".into())
         .or_insert_with(|| serde_yaml_ng::Value::Sequence(vec![]))
@@ -241,21 +283,23 @@ fn write_hermes(path: &Path, preset: &Preset) -> Result<(), String> {
         .and_then(serde_yaml_ng::Value::as_mapping_mut)
         .ok_or_else(|| "Hermes custom provider entry is not a mapping".to_owned())?;
     entry.entry("name".into()).or_insert("Local (127.0.0.1:8080)".into());
-    entry.insert("base_url".into(), BASE_URL.into());
+    entry.entry("base_url".into()).or_insert(BASE_URL.into());
     entry.entry("key_env".into()).or_insert("HERMES_CUSTOM_127_0_0_1_8080_API_KEY".into());
-    entry.insert("model".into(), preset.runtime.model_id.clone().into());
-    entry.insert("api_mode".into(), "chat_completions".into());
-    entry.insert(
-        "models".into(),
-        serde_yaml_ng::Value::Sequence(vec![preset.runtime.model_id.clone().into()]),
-    );
+    entry.entry("api_mode".into()).or_insert("chat_completions".into());
+    let active = serde_yaml_ng::Value::String(preset.runtime.model_id.clone());
+    let previous = entry.insert("model".into(), active.clone());
+    let models = entry.entry("models".into())
+        .or_insert_with(|| serde_yaml_ng::Value::Sequence(vec![]))
+        .as_sequence_mut().ok_or("Hermes custom provider models is not a sequence")?;
+    if !models.contains(&active) {
+        if let Some(index) = models.iter().position(|id| previous.as_ref() == Some(id)) {
+            models[index] = active;
+        } else {
+            models.insert(0, active);
+        }
+    }
 
-    let output = serde_yaml_ng::to_string(&root)
-        .map_err(|error| format!("Could not serialize Hermes config: {error}"))?;
-
-    backup_file(path, &source)?;
-    fs::write(path, format!("{output}\n"))
-        .map_err(|error| format!("Could not write {}: {error}", path.display()))
+    Ok(())
 }
 
 /// Update the configured local DeepSeek route without selecting it over a different provider.
@@ -370,6 +414,8 @@ mod tests {
         let path = dir.path().join("config.yaml");
         for (kind, source) in [
             (Kind::Hermes, "model: {provider: remote, default: old}"),
+            (Kind::Hermes, "model: {default: unrelated}"),
+            (Kind::Hermes, "providers: {inference-host: {api: 'https://example.org/v1'}}"),
             (Kind::Hermes, "model: {provider: custom, base_url: 'https://example.org/v1'}"),
             (Kind::DeepSeek, "- id: llm-pi-ai\n  config:\n    providers:\n      local-llm:\n        baseURL: https://example.org/v1\n        models: [{id: old}]"),
         ] {
@@ -596,6 +642,56 @@ mod tests {
     }
 
     #[test]
+    fn hermes_recipe_syncs_local_defaults_without_changing_remote_selection() {
+        use serde_yaml_ng::Value as Y;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.yaml");
+        let recipe = "providers:\n  inference-host:\n    api: http://127.0.0.1:8080/v1\n    transport: chat_completions\n    default_model: old\n    context_length: 8192\n";
+        for selection in ["", "model: {provider: inference-host, default: old}",
+                          "model: {provider: remote, default: remote-model}"] {
+            fs::write(&path, format!("{recipe}{selection}")).unwrap();
+            write_hermes(&path, &preset("new")).unwrap();
+            let result: Y = serde_yaml_ng::from_slice(&fs::read(&path).unwrap()).unwrap();
+            let local = &result["providers"]["inference-host"];
+            assert_eq!(local["default_model"].as_str(), Some("new"));
+            assert_eq!(local["context_length"].as_u64(), Some(131072));
+            assert!(result.get("custom_providers").is_none());
+            match result.get("model") {
+                None => assert!(selection.is_empty()),
+                Some(model) if model["provider"].as_str() == Some("remote") => {
+                    assert_eq!(model["default"].as_str(), Some("remote-model"));
+                    assert!(model.get("max_tokens").is_none());
+                }
+                Some(model) => assert_eq!(model["default"].as_str(), Some("new")),
+            }
+        }
+        let mut unbound = preset("other");
+        unbound.runtime.backend = "UnboundCustom".into();
+        write_hermes(&path, &unbound).unwrap();
+        let result: Y = serde_yaml_ng::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert!(result["providers"]["inference-host"].get("context_length").is_none());
+    }
+
+    #[test]
+    fn hermes_legacy_route_preserves_other_models_and_provider_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.yaml");
+        fs::write(&path, "model: {provider: custom, default: old}
+custom_providers:
+  - base_url: http://localhost:8080/v1/
+    api_mode: custom-mode
+    model: old
+    models: [old, keep]").unwrap();
+        write_hermes(&path, &preset("new")).unwrap();
+        let result: serde_yaml_ng::Value = serde_yaml_ng::from_slice(&fs::read(path).unwrap()).unwrap();
+        let provider = &result["custom_providers"][0];
+        assert_eq!(provider["models"][0].as_str(), Some("new"));
+        assert_eq!(provider["models"][1].as_str(), Some("keep"));
+        assert_eq!(provider["api_mode"].as_str(), Some("custom-mode"));
+        assert_eq!(provider["base_url"].as_str(), Some("http://localhost:8080/v1/"));
+    }
+
+    #[test]
     fn hermes_write_updates_default_and_upserts_provider() {
         let dir =
             std::env::temp_dir().join(format!("inference-host-hermes-test-{}", std::process::id()));
@@ -746,7 +842,7 @@ telemetry:
             std::env::temp_dir().join(format!("inference-host-hermes-test2-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let config_path = dir.join("config.yaml");
-        std::fs::write(&config_path, "model:\n  default: old-model\n").unwrap();
+        std::fs::write(&config_path, "model:\n  default: old-model\n  base_url: http://127.0.0.1:8080/v1\n").unwrap();
 
         write_hermes(&config_path, &preset("new-model")).unwrap();
 
