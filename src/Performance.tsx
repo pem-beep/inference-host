@@ -22,7 +22,7 @@ export function Performance({ status, capabilities }: {
   if (!status.backend || !capabilities[status.backend]?.cli?.metrics) {
     return <p>This engine has no numeric metrics configured.</p>;
   }
-  return <Charts basalt={capabilities[status.backend].cli?.metrics === "basalt"} key={[status.backend, status.model].join("/")} />;
+  return <Charts basalt={capabilities[status.backend].cli?.metrics === "basalt"} key={[status.backend, status.model, status.launchId].join("/")} />;
 }
 
 function Charts({ basalt }: { basalt: boolean }) {
