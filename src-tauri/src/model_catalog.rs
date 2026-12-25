@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, fs, path::Path};
 
-use crate::domain::{INFERNIX, LLAMA_CPP, ModelInfo, NINFER};
+use crate::domain::{INFERNIX, LLAMA_CPP, ModelInfo, NINFER, STRATA};
 
 pub mod profiles;
 
@@ -102,6 +102,32 @@ fn matches_file(id: &str, model: &Path, profiles: &profiles::Profiles) -> bool {
             ext.eq_ignore_ascii_case(&cli.extension) && !profiles.is_companion(file)
         }),
     }
+}
+
+/// Desktop scans both sources independently. Preset imports only need the
+/// selected engine's source, so a missing shared folder cannot block Strata.
+pub fn catalog(
+    model_dir: &Path,
+    strata_dir: &Path,
+    backend: Option<&str>,
+) -> (BTreeMap<String, Vec<ModelInfo>>, Vec<String>) {
+    let mut warnings = Vec::new();
+    let mut models = if backend == Some(STRATA) {
+        BTreeMap::new()
+    } else {
+        discover(model_dir).unwrap_or_else(|error| {
+            warnings.push(error);
+            crate::engines::registry().keys().map(|id| (id.clone(), Vec::new())).collect()
+        })
+    };
+    if matches!(backend, None | Some(STRATA)) {
+        let prepared = crate::strata::discover(strata_dir).unwrap_or_else(|error| {
+            warnings.push(error);
+            Vec::new()
+        });
+        models.insert(STRATA.into(), prepared);
+    }
+    (models, warnings)
 }
 
 pub fn discover(model_dir: &Path) -> Result<BTreeMap<String, Vec<ModelInfo>>, String> {

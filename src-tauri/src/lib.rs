@@ -42,15 +42,8 @@ async fn bootstrap(app: AppHandle, state: State<'_, AppState>) -> Result<Bootstr
     let status = state.runtime.refresh(&paths, app).await?;
     let mut warnings = engines::warnings().to_vec();
     warnings.extend_from_slice(model_catalog::profiles::warnings());
-    let mut models = model_catalog::discover(&paths.model_dir).unwrap_or_else(|error| {
-        warnings.push(error);
-        engines::registry().keys().map(|id| (id.clone(), Vec::new())).collect()
-    });
-    let prepared = strata::discover(&paths.strata_dir).unwrap_or_else(|error| {
-        warnings.push(error);
-        Vec::new()
-    });
-    models.insert(domain::STRATA.into(), prepared);
+    let (models, scan_warnings) = model_catalog::catalog(&paths.model_dir, &paths.strata_dir, None);
+    warnings.extend(scan_warnings);
     let presets = state.presets.for_desktop(&models, &mut warnings);
     Ok(BootstrapData {
         model_dir_exists: paths.model_dir.is_dir(),
