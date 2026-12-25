@@ -198,6 +198,11 @@ pub fn sets_model_id(id: &str) -> bool {
         || cli(id).is_ok_and(|definition| definition.binds(Token::Alias))
 }
 
+pub(crate) fn binds_context(id: &str) -> bool {
+    matches!(id, INFERNIX | NINFER | STRATA)
+        || cli(id).is_ok_and(|cli| cli.binds(Token::Context) || cli.binds(Token::TotalContext))
+}
+
 pub fn cli(id: &str) -> Result<&'static Cli, String> {
     registry()
         .get(id)
