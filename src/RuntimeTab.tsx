@@ -61,6 +61,7 @@ export function RuntimeTab({
             data={data}
             backends={engineIds(data.capabilities)}
             presets={data.presets}
+            baseline={controller.baseline}
             presetName={controller.presetName}
             onPresetNameChange={controller.setPresetName}
             busy={controller.presetBusy}
