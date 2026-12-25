@@ -73,7 +73,7 @@ async fn start_native(plan: LaunchPlan, quiet: bool) -> Result<(NativeProcess, C
     command.args(&plan.args);
     if quiet {
         command
-            .env("LLM_PANEL_NO_LOGS", "1")
+            .env(crate::command_builder::SERVER_NO_LOGS, "1")
             .stdout(Stdio::null())
             .stderr(Stdio::null());
     } else {

@@ -29,8 +29,8 @@ pub(super) struct Registry {
 
 pub(super) static ACTIVE: LazyLock<Registry> = LazyLock::new(|| {
     let mut registry = Registry::builtins();
-    if let Some(dir) = std::env::var_os("LLM_ENGINE_DIR") {
-        registry.load_dir(Path::new(&dir));
+    if let Some(dir) = crate::settings::path_override("INFERENCE_HOST_ENGINE_DIR") {
+        registry.load_dir(&dir);
     }
     if let Ok(path) = super::installed::path() {
         registry.load_installed(&path);
@@ -91,7 +91,7 @@ impl Registry {
     fn load_dir(&mut self, dir: &Path) {
         if !dir.is_absolute() {
             self.warnings
-                .push("LLM_ENGINE_DIR must be an absolute path".into());
+                .push("INFERENCE_HOST_ENGINE_DIR must be an absolute path".into());
             return;
         }
         let entries = match fs::read_dir(dir) {

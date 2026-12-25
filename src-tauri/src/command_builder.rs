@@ -6,6 +6,9 @@ use crate::{
     settings::AppPaths,
 };
 
+// Existing patched servers look for this exact variable before suppressing logs.
+pub(crate) const SERVER_NO_LOGS: &str = "LLM_PANEL_NO_LOGS";
+
 pub fn launch(paths: &AppPaths, preset: &Preset, quiet: bool) -> Result<LaunchPlan, String> {
     let mut plan = build(paths, preset)?;
     if quiet {
@@ -16,7 +19,7 @@ pub fn launch(paths: &AppPaths, preset: &Preset, quiet: bool) -> Result<LaunchPl
                     .ok_or("Cannot locate Basalt server")?;
                 for file in ["engine/modelfile.py", "util/logbuf.py", "service_finish.py", "monitor.py"] {
                     let source = std::fs::read_to_string(root.join("serve").join(file)).unwrap_or_default();
-                    if !source.contains("LLM_PANEL_NO_LOGS") {
+                    if !source.contains(SERVER_NO_LOGS) {
                         return Err("Your local logging policy requires a compatible Basalt installation. Startup cancelled.".into());
                     }
                 }
@@ -395,7 +398,7 @@ mod tests {
             assert!(plan.args.windows(3).any(|w| w == ["local/llama-server:latest","--model","/models/my model.GGUF"]));
             return;
         }
-        let dir = env::temp_dir().join(format!("panel engine test {}", std::process::id()));
+        let dir = env::temp_dir().join(format!("inference-host engine test {}", std::process::id()));
         fs::create_dir(&dir).unwrap();
         let definitions = dir.join("definitions");
         fs::create_dir(&definitions).unwrap();
@@ -404,10 +407,12 @@ mod tests {
         fs::write(definitions.join("broken.json"), "{").unwrap();
         crate::platform::test_executable(dir.join("fake.exe"));
         fs::write(dir.join("my model.GGUF"), "").unwrap();
-        let output = Command::new(env::current_exe().unwrap())
+        let mut test = Command::new(env::current_exe().unwrap());
+        crate::settings::clear_path_overrides(&mut test);
+        let output = test
             .args(["--exact", "command_builder::tests::local_engine_round_trip"])
             .env(CHILD, &dir)
-            .env("LLM_ENGINE_DIR", &definitions)
+            .env("INFERENCE_HOST_ENGINE_DIR", &definitions)
             .env("EXAMPLE_SERVER", dir.join("fake.exe"))
             .output().unwrap();
         let saved = dir.join("presets.json").exists();
@@ -816,7 +821,7 @@ mod tests {
             let paths = paths_with_model(&dir);
             let store = crate::preset_store::PresetStore::new(dir.clone());
             assert!(profiles::warnings().is_empty());
-            if env::var_os("LLM_MODEL_PROFILES").is_none() {
+            if env::var_os("INFERENCE_HOST_MODEL_PROFILES").is_none() {
                 let saved = store.load().unwrap();
                 assert_eq!(saved.len(), 1);
                 assert!(build(&paths, &saved[0]).unwrap_err().contains("FastMTP profile changed"));
@@ -866,10 +871,10 @@ mod tests {
         ]}"#).unwrap();
         for installed in [true, false] {
             let mut test = Command::new(env::current_exe().unwrap());
+            crate::settings::clear_path_overrides(&mut test);
             test.args(["--exact", "command_builder::tests::local_companions_follow_the_saved_protocol_and_alias"])
-                .env(CHILD, &dir).env("LLM_CONTROL_SETTINGS", dir.join("empty.toml"))
-                .env_remove("LLM_ENGINE_DIR").env_remove("LLM_MODEL_PROFILES");
-            if installed { test.env("LLM_MODEL_PROFILES", &profiles); }
+                .env(CHILD, &dir).env("INFERENCE_HOST_SETTINGS", dir.join("empty.toml"));
+            if installed { test.env("INFERENCE_HOST_MODEL_PROFILES", &profiles); }
             let output = test.output().unwrap();
             assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stdout));
         }
@@ -882,7 +887,7 @@ mod tests {
         let target = &profile.file;
         let draft = &profile.draft.as_ref().unwrap().file;
         let projector = profile.projector.as_ref().unwrap();
-        let dir = std::env::temp_dir().join(format!("glimmer-panel-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("inference-host-glimmer-{}", std::process::id()));
         std::fs::create_dir_all(dir.join(target).parent().unwrap()).unwrap();
         let paths = paths_with_model(&dir);
         crate::platform::test_executable(&paths.llama_server);

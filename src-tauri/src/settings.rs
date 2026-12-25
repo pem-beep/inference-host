@@ -58,6 +58,36 @@ struct FileSettings {
 
 pub(crate) const LOCAL: &str = "settings.local.toml";
 
+// Keep existing launchers working. Reads, imports and setup locks must all
+// select the same path, even when both spellings are present.
+const PATH_ALIASES: [(&str, &str); 5] = [
+    ("INFERENCE_HOST_SETTINGS", "LLM_CONTROL_SETTINGS"),
+    ("INFERENCE_HOST_DATA_DIR", "LLM_CONTROL_DATA_DIR"),
+    ("INFERENCE_HOST_MODEL_DIR", "LLM_MODEL_DIR"),
+    ("INFERENCE_HOST_MODEL_PROFILES", "LLM_MODEL_PROFILES"),
+    ("INFERENCE_HOST_ENGINE_DIR", "LLM_ENGINE_DIR"),
+];
+
+pub(crate) fn path_override(name: &str) -> Option<PathBuf> {
+    env::var_os(name)
+        .or_else(|| {
+            let (_, previous) = PATH_ALIASES.iter().find(|(current, _)| *current == name)?;
+            env::var_os(previous)
+        })
+        .map(PathBuf::from)
+}
+
+pub(crate) fn explicit_settings() -> Option<PathBuf> {
+    path_override("INFERENCE_HOST_SETTINGS")
+}
+
+#[cfg(test)]
+pub(crate) fn clear_path_overrides(command: &mut std::process::Command) {
+    for (name, previous) in PATH_ALIASES {
+        command.env_remove(name).env_remove(previous);
+    }
+}
+
 pub(crate) fn is_local(path: &Path) -> bool {
     path.file_name()
         .is_some_and(|name| name.eq_ignore_ascii_case(LOCAL))
@@ -77,10 +107,10 @@ pub(crate) fn settings_path(explicit: Option<PathBuf>) -> Option<PathBuf> {
 
 /// Machine settings. Precedence, highest first:
 ///
-/// 1. Environment variables: LLM_MODEL_DIR, LLM_CONTROL_DATA_DIR,
+/// 1. Environment variables: INFERENCE_HOST_MODEL_DIR, INFERENCE_HOST_DATA_DIR,
 ///    LLAMA_SERVER, FAST_MTP_SERVER, INFERNIX_SERVER, PI_MODELS_FILE, HERMES_CONFIG_FILE,
 ///    DEEPSEEK_CONFIG_FILE, and engine-specific *_SERVER variables.
-///    LLM_CONTROL_SETTINGS names an explicit settings file.
+///    INFERENCE_HOST_SETTINGS names an explicit settings file.
 /// 2. settings.local.toml (Linux uses the user config directory by default)
 /// 3. settings.toml (committed, neutral defaults)
 ///
@@ -118,10 +148,9 @@ fn read_settings(explicit: Option<PathBuf>) -> FileSettings {
 }
 
 pub(crate) fn model_profiles_path() -> Option<PathBuf> {
-    env::var_os("LLM_MODEL_PROFILES")
-        .filter(|path| !path.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| read_settings(env::var_os("LLM_CONTROL_SETTINGS").map(PathBuf::from)).model_profiles)
+    path_override("INFERENCE_HOST_MODEL_PROFILES")
+        .filter(|path| !path.as_os_str().is_empty())
+        .or_else(|| read_settings(explicit_settings()).model_profiles)
 }
 
 impl AppPaths {
@@ -133,7 +162,7 @@ impl AppPaths {
 }
 
 pub fn load() -> AppPaths {
-    let file = read_settings(env::var_os("LLM_CONTROL_SETTINGS").map(PathBuf::from));
+    let file = read_settings(explicit_settings());
     #[cfg(not(target_os = "linux"))]
     let home = env::current_exe()
         .ok()
@@ -146,8 +175,8 @@ pub fn load() -> AppPaths {
         let data = dirs::data_local_dir().unwrap_or_default().join("inference-host");
         (data.join("models"), data)
     };
-    let model_dir = env_path("LLM_MODEL_DIR", file.model_dir, Some(models));
-    let data_dir = env_path("LLM_CONTROL_DATA_DIR", file.data_dir, Some(data));
+    let model_dir = env_path("INFERENCE_HOST_MODEL_DIR", file.model_dir, Some(models));
+    let data_dir = env_path("INFERENCE_HOST_DATA_DIR", file.data_dir, Some(data));
     AppPaths {
         servers: file.servers,
         ninfer: file.ninfer,
@@ -218,8 +247,7 @@ fn parse(text: &str, out: &mut FileSettings, base: &Path) {
 }
 
 fn env_path(var: &str, file: Option<PathBuf>, fallback: Option<PathBuf>) -> PathBuf {
-    env::var_os(var)
-        .map(PathBuf::from)
+    path_override(var)
         .or(file)
         .or(fallback)
         .unwrap_or_default()
@@ -230,11 +258,59 @@ mod tests {
     use super::*;
 
     #[test]
+    fn host_path_precedence() {
+        const CHILD: &str = "IH_TEST_PATH_ROOT";
+        if let Some(root) = env::var_os(CHILD) {
+            let root = PathBuf::from(root);
+            let paths = load();
+            assert_eq!(paths.model_dir, root.join("models"));
+            assert_eq!(paths.data_dir, root.join("data"));
+            assert_eq!(model_profiles_path(), Some(root.join("profiles.json")));
+            assert_eq!(explicit_settings(), Some(root.join(LOCAL)));
+            assert_eq!(crate::engines::installed_ids(), ["DockerGGUF"]);
+            assert_eq!(paths.llama_server, root.join("server"));
+            assert!(crate::setup::locked_keys().iter().any(|key| key == "INFERENCE_HOST_MODEL_DIR"));
+            assert!(crate::engines::registry().contains_key("Example"));
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::write(root.join(LOCAL), "llama_server = \"server\"").unwrap();
+        fs::create_dir(root.join("engines")).unwrap();
+        fs::write(
+            root.join("engines/example.json"),
+            include_str!("../../examples/engines/example.json"),
+        ).unwrap();
+        let docker = include_str!("../../examples/engines/docker.json");
+        fs::write(
+            root.join("installed-engines.local.json"),
+            format!(r#"{{"DockerGGUF":{docker}}}"#),
+        ).unwrap();
+        for use_current in [false, true] {
+            let mut child = std::process::Command::new(env::current_exe().unwrap());
+            clear_path_overrides(&mut child);
+            child.args(["--exact", "settings::tests::host_path_precedence"])
+                .env(CHILD, root)
+                .env_remove("LLAMA_SERVER");
+            let files = [LOCAL, "data", "models", "profiles.json", "engines"];
+            for ((current, previous), file) in PATH_ALIASES.iter().zip(files) {
+                if use_current {
+                    child.env(previous, root.join("unused")).env(current, root.join(file));
+                } else {
+                    child.env(previous, root.join(file));
+                }
+            }
+            let output = child.output().unwrap();
+            assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stdout));
+        }
+    }
+
+    #[test]
     fn parses_values_and_skips_comments_and_blanks() {
         let mut out = FileSettings::default();
         let base = Path::new("/opt");
         parse(
-            "\n# a comment\nmodel_dir = \"models\"\n\n   \n  data_dir = 'data/panel'  \nunknown_key = \"x\"\n",
+            "\n# a comment\nmodel_dir = \"models\"\n\n   \n  data_dir = 'data/inference-host'  \nunknown_key = \"x\"\n",
             &mut out,
             base,
         );
@@ -242,7 +318,7 @@ mod tests {
         assert!(out.model_profiles.is_none());
         parse("model_profiles = 'profiles.json'", &mut out, base);
         assert_eq!(out.model_profiles, Some(base.join("profiles.json")));
-        assert_eq!(out.data_dir, Some(PathBuf::from("/opt/data/panel")));
+        assert_eq!(out.data_dir, Some(PathBuf::from("/opt/data/inference-host")));
         assert_eq!(out.llama_server, None);
         assert_eq!(out.pi_models, None);
     }
@@ -306,11 +382,11 @@ ninfer_helper_image = "tools:python""#, &mut file, Path::new("/opt"));
         parse(
             "example_server = \"bin/server.exe\"",
             &mut file,
-            Path::new("panel"),
+            Path::new("inference-host"),
         );
         assert_eq!(
             file.servers["EXAMPLE_SERVER"],
-            PathBuf::from("panel/bin/server.exe")
+            PathBuf::from("inference-host/bin/server.exe")
         );
     }
 

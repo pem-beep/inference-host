@@ -18,7 +18,7 @@ function pathsFor(id: string, engine: BackendCapability): PathField[] {
     return [{ env: "STRATA_DIR", label: "Strata folder", folder: true, hint: "Choose the prepared Strata repository" }];
   }
   const paths: PathField[] = [
-    { env: "LLM_MODEL_DIR", label: "Model folder", folder: true, hint: "Choose the folder containing your models" },
+    { env: "INFERENCE_HOST_MODEL_DIR", label: "Model folder", folder: true, hint: "Choose the folder containing your models" },
   ];
   const env = enginePathKey(id, engine);
   if (env) {
@@ -31,7 +31,7 @@ function pathsFor(id: string, engine: BackendCapability): PathField[] {
 }
 
 function originalPath(data: BootstrapData, env: string) {
-  if (env !== "LLM_MODEL_DIR") return data.enginePaths?.[env]?.path ?? "";
+  if (env !== "INFERENCE_HOST_MODEL_DIR") return data.enginePaths?.[env]?.path ?? "";
   // A default directory that hasn't been created yet is not a user error.
   return needsSetup(data) && data.modelDirExists === false && !data.lockedKeys?.includes(env) ? "" : data.modelDir;
 }
@@ -96,7 +96,7 @@ export function Setup({ data, initialBackend, onClose, onSaved }: {
   const firstRun = needsSetup(data);
   const fields = pathsFor(backend, engine);
   const locked = (env: string) => data.lockedKeys?.includes(env);
-  const readOnly = locked("LLM_CONTROL_SETTINGS");
+  const readOnly = locked("INFERENCE_HOST_SETTINGS");
   const original = (env: string) => originalPath(data, env);
   const changed = changedPaths(data, edits);
   const editingCurrent = changed.some(({ env }) => fields.some(field => field.env === env));
@@ -129,9 +129,9 @@ export function Setup({ data, initialBackend, onClose, onSaved }: {
   async function save() {
     if (busy || readOnly || !changed.length) return;
     const needs = (key: string) => !(edits[key]?.trim() || data.enginePaths?.[key]?.exists);
-    if (editingCurrent && backend !== "Strata" && data.modelDirExists === false && !edits.LLM_MODEL_DIR?.trim()) {
-      setError(locked("LLM_MODEL_DIR")
-        ? "Set LLM_MODEL_DIR to an existing folder, then quit and relaunch Inference Host."
+    if (editingCurrent && backend !== "Strata" && data.modelDirExists === false && !edits.INFERENCE_HOST_MODEL_DIR?.trim()) {
+      setError(locked("INFERENCE_HOST_MODEL_DIR")
+        ? "Set INFERENCE_HOST_MODEL_DIR to an existing folder, then quit and relaunch Inference Host."
         : "Choose the folder containing your model files.");
       return;
     }
@@ -148,7 +148,7 @@ export function Setup({ data, initialBackend, onClose, onSaved }: {
         setError(`Choose a path for ${label} (${env}).`);
         return;
       }
-      changes[env === "LLM_MODEL_DIR" ? "model_dir" : env.toLowerCase()] = value;
+      changes[env === "INFERENCE_HOST_MODEL_DIR" ? "model_dir" : env.toLowerCase()] = value;
     }
     setBusy(true);
     setError("");
@@ -165,15 +165,15 @@ export function Setup({ data, initialBackend, onClose, onSaved }: {
   function pathInput(field: PathField) {
     const { env, label, hint } = field;
     const value = edits[env] ?? original(env);
-    const exists = env === "LLM_MODEL_DIR" ? data.modelDirExists : data.enginePaths?.[env]?.exists;
+    const exists = env === "INFERENCE_HOST_MODEL_DIR" ? data.modelDirExists : data.enginePaths?.[env]?.exists;
     const missing = value && value === original(env) && exists === false;
     const id = `setup-${env}`;
     return <div key={env} className="field">
       <span>
         <label htmlFor={id}>{label}</label>
-        {locked(env) ? <small className={missing ? "setup-missing" : ""}>{missing && "Path not found · "}Set by <code>{env}</code></small>
+        {locked(env) ? <small className={missing ? "setup-missing" : ""}>{missing && "Path not found · "}{env === "INFERENCE_HOST_MODEL_DIR" ? "Override with" : "Set by"} <code>{env}</code></small>
           : missing ? <small className="setup-missing">Path not found</small>
-          : env === "LLM_MODEL_DIR" ? <small>{firstRun
+          : env === "INFERENCE_HOST_MODEL_DIR" ? <small>{firstRun
             ? `${modelFormats(backend, engine).join(" or ")} · Top level only`
             : "Shared across engines"}</small>
           : firstRun && env === "LLAMA_SERVER" && <small>llama-server.exe or llama-server</small>}
@@ -212,7 +212,7 @@ export function Setup({ data, initialBackend, onClose, onSaved }: {
         {backend === "NInfer" && !data.ninferDocker && <p>Configure <code>ninfer_image</code>, <code>ninfer_volume</code> and <code>ninfer_helper_image</code> in <code>settings.local.toml</code>, then quit and relaunch Inference Host.</p>}
         {(engine.cli?.docker || (backend === "NInfer" && data.ninferDocker)) && <p>Docker image <code>{engine.cli?.docker?.image ?? data.ninferDocker?.image}</code></p>}
         {backend === "Strata" && <p>Choose the prepared repository containing your <code>strata-*.json</code> files.</p>}
-        {readOnly && <p role="status">Edit the file selected by <code>LLM_CONTROL_SETTINGS</code>, then quit and relaunch Inference Host.</p>}
+        {readOnly && <p role="status">Edit the custom settings file or change <code>INFERENCE_HOST_SETTINGS</code>, then quit and relaunch Inference Host.</p>}
         {error && <p className="setup-warning" role="alert">{error}</p>}
       </fieldset>
       <div className="runtime-actions preset-dialog-actions">

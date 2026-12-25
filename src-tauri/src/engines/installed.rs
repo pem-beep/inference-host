@@ -1,5 +1,5 @@
 //! Only explicit imports go here. Never derive a file name from an engine ID,
-//! scan model folders or write to LLM_ENGINE_DIR.
+//! scan model folders or write to INFERENCE_HOST_ENGINE_DIR.
 use super::{
     preview::{Preview, preview},
     registry::{ACTIVE, Registry},
@@ -16,10 +16,9 @@ const FILE: &str = "installed-engines.local.json";
 type Entries = BTreeMap<String, serde_json::Value>;
 
 pub(super) fn path() -> Result<PathBuf, String> {
-    let settings =
-        settings::settings_path(std::env::var_os("LLM_CONTROL_SETTINGS").map(PathBuf::from))
-            .filter(|p| settings::is_local(p))
-            .ok_or("Use settings.local.toml or configure a trusted folder with LLM_ENGINE_DIR.")?;
+    let settings = settings::settings_path(settings::explicit_settings())
+        .filter(|p| settings::is_local(p))
+        .ok_or("Use settings.local.toml or configure a trusted folder with INFERENCE_HOST_ENGINE_DIR.")?;
     Ok(settings.with_file_name(FILE))
 }
 

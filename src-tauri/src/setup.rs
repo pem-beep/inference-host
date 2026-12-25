@@ -1,15 +1,14 @@
 //! Settings written by the path picker. The frontend can select paths only,
 //! never the file to edit or an arbitrary setting.
-use crate::settings::{LOCAL, assignment, is_local, settings_path};
+use crate::settings::{LOCAL, assignment, explicit_settings, is_local, path_override, settings_path};
 use std::{
     collections::BTreeMap,
-    env, fs,
-    io,
+    fs, io,
     path::{Path, PathBuf},
 };
 
 fn keys() -> BTreeMap<String, &'static str> {
-    let mut keys = BTreeMap::from([("model_dir".into(), "LLM_MODEL_DIR")]);
+    let mut keys = BTreeMap::from([("model_dir".into(), "INFERENCE_HOST_MODEL_DIR")]);
     let native = crate::engines::registry()
         .values()
         .filter_map(|engine| engine.cli.as_ref())
@@ -30,23 +29,23 @@ fn destination(explicit: Option<PathBuf>) -> Result<PathBuf, String> {
     let path = settings_path(explicit)
         .ok_or_else(|| "Could not locate the settings folder.".to_string())?;
     if !is_local(&path) {
-        return Err("LLM_CONTROL_SETTINGS selects a custom file. Edit that file directly.".into());
+        return Err("Edit the custom settings file directly or change INFERENCE_HOST_SETTINGS.".into());
     }
     Ok(path)
 }
 
 fn target() -> Result<PathBuf, String> {
-    destination(env::var_os("LLM_CONTROL_SETTINGS").map(PathBuf::from))
+    destination(explicit_settings())
 }
 
 pub fn locked_keys() -> Vec<String> {
     let mut locked: Vec<_> = keys()
         .into_values()
-        .filter(|name| env::var_os(name).is_some())
+        .filter(|name| path_override(name).is_some())
         .map(String::from)
         .collect();
     if target().is_err() {
-        locked.push("LLM_CONTROL_SETTINGS".into());
+        locked.push("INFERENCE_HOST_SETTINGS".into());
     }
     locked
 }
@@ -56,7 +55,7 @@ fn validate(changes: &BTreeMap<String, String>, locked: &[String]) -> Result<(),
     for (key, value) in changes {
         let &var = allowed.get(key).ok_or("Unknown setup field.")?;
         if locked.iter().any(|item| item == var) {
-            return Err(format!("{var} is set in the environment. Update it there."));
+            return Err(format!("This path is set in the environment. Update it with {var}."));
         }
         let path = Path::new(value);
         if !path.is_absolute() || value.contains('"') || value.chars().any(char::is_control) {
@@ -173,6 +172,7 @@ pub async fn pick(app: tauri::AppHandle, kind: Pick) -> Result<Option<String>, S
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::env;
 
     #[test]
     fn local_setup_round_trip() {
@@ -248,15 +248,12 @@ mod tests {
         command
             .env("XDG_CONFIG_HOME", dir.join("config"))
             .env("XDG_DATA_HOME", dir.join("state"));
+        crate::settings::clear_path_overrides(&mut command);
         let status = command
             .args(["--exact", "setup::tests::local_setup_round_trip"])
             .current_dir(&cwd)
             .env(CHILD, &dir)
-            .env_remove("LLM_CONTROL_SETTINGS")
-            .env_remove("LLM_CONTROL_DATA_DIR")
-            .env_remove("LLM_MODEL_DIR")
             .env_remove("BASALT_SERVER")
-            .env_remove("LLM_ENGINE_DIR")
             .status()
             .unwrap();
         assert_eq!(fs::read_to_string(cwd.join(LOCAL)).unwrap(), unrelated);
@@ -307,7 +304,7 @@ mod tests {
         ] {
             assert!(check(key, dir, &[]).is_err());
         }
-        assert!(check("model_dir", dir, &["LLM_MODEL_DIR".into()]).is_err());
+        assert!(check("model_dir", dir, &["INFERENCE_HOST_MODEL_DIR".into()]).is_err());
         assert!(check("model_dir", "relative", &[]).is_err());
         assert!(check("model_dir", exe.to_str().unwrap(), &[]).is_err());
         assert!(check("llama_server", dir, &[]).is_err());

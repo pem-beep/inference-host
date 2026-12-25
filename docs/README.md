@@ -22,7 +22,19 @@ tar -xzf inference-host-linux-x86_64.tar.gz -C inference-host
 ./inference-host/inference-host
 ```
 
-Linux keeps settings in `~/.config/inference-host/settings.local.toml` and presets and runtime state in `~/.local/share/inference-host/`. It honors `XDG_CONFIG_HOME` and `XDG_DATA_HOME`. Use `LLM_CONTROL_SETTINGS` to select an existing configuration explicitly. Windows paths and Linux paths differ, so keep separate settings for each OS.
+Linux keeps settings in `~/.config/inference-host/settings.local.toml` and presets and runtime state in `~/.local/share/inference-host/`. It honors `XDG_CONFIG_HOME` and `XDG_DATA_HOME`. Windows paths and Linux paths differ, so keep separate settings for each OS.
+
+## Path overrides
+
+| Environment variable | Selects |
+| --- | --- |
+| `INFERENCE_HOST_SETTINGS` | Settings file |
+| `INFERENCE_HOST_DATA_DIR` | Directory for presets and runtime state |
+| `INFERENCE_HOST_MODEL_DIR` | Shared model folder |
+| `INFERENCE_HOST_MODEL_PROFILES` | Local llama.cpp profile file |
+| `INFERENCE_HOST_ENGINE_DIR` | Trusted directory of engine definitions |
+
+Existing launchers can keep using the previous variable names. If both names are set, the `INFERENCE_HOST_*` value takes precedence. Settings keys, preset IDs and data locations are unchanged.
 
 ## Build from source
 
@@ -72,7 +84,7 @@ Open **Local setup** while the server is stopped to change the shared model fold
 
 The Windows portable app keeps `settings.local.toml` and the default `data/inference-host` folder beside the executable. The source launchers use the checkout instead. When updating, quit the host and replace just the executable and license files. Keep your local settings and data folder.
 
-For manual setup, copy [settings.toml](../settings.toml) to `settings.local.toml` if the local file is missing. Relative paths resolve beside the settings file. Environment variables take precedence and lock the corresponding fields. If `LLM_CONTROL_SETTINGS` selects a file with a different name, edit that file directly. Restart after manual edits.
+For manual setup, copy [settings.toml](../settings.toml) to `settings.local.toml` if the local file is missing. Relative paths resolve beside the settings file. Environment variables take precedence and lock the corresponding fields. If `INFERENCE_HOST_SETTINGS` selects a file with a different name, edit that file directly. Restart after manual edits.
 
 Before launch, the host checks the selected settings and required local files, including supported split models and draft companions. If you restore a missing file, select **Check again**. Only the running engine can confirm model compatibility.
 

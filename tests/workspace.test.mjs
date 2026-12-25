@@ -140,9 +140,9 @@ test("first-run setup guides local paths without masking locked or existing sett
     }));
     const first = setup();
     const edited = changedPaths({ ...fresh, lockedKeys: ["FAST_MTP_SERVER"] }, {
-      LLM_MODEL_DIR: "models", LLAMA_SERVER: "llama", FAST_MTP_SERVER: "locked", BASALT_SERVER: "basalt",
+      INFERENCE_HOST_MODEL_DIR: "models", LLAMA_SERVER: "llama", FAST_MTP_SERVER: "locked", BASALT_SERVER: "basalt",
     });
-    assert.deepEqual(edited.map(f => f.env).sort(), ["BASALT_SERVER", "LLAMA_SERVER", "LLM_MODEL_DIR"]);
+    assert.deepEqual(edited.map(f => f.env).sort(), ["BASALT_SERVER", "INFERENCE_HOST_MODEL_DIR", "LLAMA_SERVER"]);
     assert.match(first, /ggml-org\/llama.cpp\/releases.*\.gguf.*Top level only.*llama-server.exe or llama-server/s);
     assert.doesNotMatch(first, /Path not found|unused-default/);
     assert.match(setup("Infernix"), /\.infernix or \.ninfer/);
@@ -150,7 +150,7 @@ test("first-run setup guides local paths without masking locked or existing sett
     assert.doesNotMatch(setup("Basalt"), /llama-server|releases/);
     assert.doesNotMatch(setup(docker.id), /Server executable|separate downloads/);
     assert.match(setup(custom.id), /\.weights · Top level only.*Server executable/s);
-    assert.match(setup("llama.cpp", { lockedKeys: ["LLM_MODEL_DIR"] }), /Path not found.*LLM_MODEL_DIR.*readOnly.*unused-default/s);
+    assert.match(setup("llama.cpp", { lockedKeys: ["INFERENCE_HOST_MODEL_DIR"] }), /Path not found.*INFERENCE_HOST_MODEL_DIR.*readOnly.*unused-default/s);
     const configured = setup("llama.cpp", { enginePaths: { LLAMA_SERVER: { path: "server", exists: true } } });
     assert.match(configured, /Path not found.*unused-default.*server/s);
     assert.doesNotMatch(configured, /Copy llama.cpp|Set up later/);
