@@ -34,7 +34,7 @@ Linux keeps settings in `~/.config/inference-host/settings.local.toml` and prese
 | `INFERENCE_HOST_MODEL_PROFILES` | Local llama.cpp profile file |
 | `INFERENCE_HOST_ENGINE_DIR` | Trusted directory of engine definitions |
 
-Existing launchers can keep using the previous variable names. If both names are set, the `INFERENCE_HOST_*` value takes precedence. Settings keys, preset IDs and data locations are unchanged.
+Existing launchers can keep using the previous variable names. If both names are set, the `INFERENCE_HOST_*` value takes precedence. Empty path overrides are ignored. Settings keys, preset IDs and data locations are unchanged.
 
 ## Build from source
 

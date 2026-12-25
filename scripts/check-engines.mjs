@@ -22,11 +22,12 @@ try {
     INFERENCE_HOST_FIXTURE: work,
     INFERENCE_HOST_ENGINE_DIR: directory,
     INFERENCE_HOST_MODEL_DIR: work,
-    INFERENCE_HOST_MODEL_PROFILES: "",
+    INFERENCE_HOST_MODEL_PROFILES: join(work, "profiles.json"),
     INFERENCE_HOST_DATA_DIR: work,
     INFERENCE_HOST_SETTINGS: join(work, "empty.toml"),
   };
   writeFileSync(env.INFERENCE_HOST_SETTINGS, "");
+  writeFileSync(env.INFERENCE_HOST_MODEL_PROFILES, JSON.stringify({ version: 1, models: [] }));
 
   const presets = files.map(name => {
     const path = join(directory, name);

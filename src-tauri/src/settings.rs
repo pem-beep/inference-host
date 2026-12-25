@@ -69,12 +69,15 @@ const PATH_ALIASES: [(&str, &str); 5] = [
 ];
 
 pub(crate) fn path_override(name: &str) -> Option<PathBuf> {
-    env::var_os(name)
-        .or_else(|| {
-            let (_, previous) = PATH_ALIASES.iter().find(|(current, _)| *current == name)?;
-            env::var_os(previous)
-        })
-        .map(PathBuf::from)
+    // Some shells leave an empty variable behind when clearing an override.
+    // Limit this fallback to host paths, leaving client opt-outs intact.
+    let value = env::var_os(name);
+    if let Some((_, previous)) = PATH_ALIASES.iter().find(|(current, _)| *current == name) {
+        return value.filter(|s| !s.is_empty())
+            .or_else(|| env::var_os(previous).filter(|s| !s.is_empty()))
+            .map(PathBuf::from);
+    }
+    value.map(PathBuf::from)
 }
 
 pub(crate) fn explicit_settings() -> Option<PathBuf> {
@@ -149,7 +152,6 @@ fn read_settings(explicit: Option<PathBuf>) -> FileSettings {
 
 pub(crate) fn model_profiles_path() -> Option<PathBuf> {
     path_override("INFERENCE_HOST_MODEL_PROFILES")
-        .filter(|path| !path.as_os_str().is_empty())
         .or_else(|| read_settings(explicit_settings()).model_profiles)
 }
 
@@ -297,7 +299,7 @@ mod tests {
                 if use_current {
                     child.env(previous, root.join("unused")).env(current, root.join(file));
                 } else {
-                    child.env(previous, root.join(file));
+                    child.env(current, "").env(previous, root.join(file));
                 }
             }
             let output = child.output().unwrap();
