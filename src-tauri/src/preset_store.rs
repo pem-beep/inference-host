@@ -14,6 +14,32 @@ pub struct PresetStore {
 // edits cannot discard unrecognized fields or rewrite a newer schema.
 type Rows = Vec<Box<RawValue>>;
 
+// Unsupported presets still reserve their names. Skip all unrelated fields,
+// including JSON numbers that cannot be represented by serde_json::Value.
+fn positions(rows: &Rows) -> BTreeMap<(String, String), Vec<usize>> {
+    #[derive(serde::Deserialize)]
+    struct Key {
+        name: String,
+        runtime: RuntimeKey,
+    }
+    #[derive(serde::Deserialize)]
+    struct RuntimeKey {
+        backend: String,
+    }
+    let mut positions = BTreeMap::new();
+    for (index, row) in rows.iter().enumerate() {
+        if row.get().starts_with('{')
+            && let Ok(key) = serde_json::from_str::<Key>(row.get())
+        {
+            positions
+                .entry((key.runtime.backend, key.name))
+                .or_insert_with(Vec::new)
+                .push(index);
+        }
+    }
+    positions
+}
+
 fn decode(row: &RawValue) -> Option<Preset> {
     let mut preset: Preset = serde_json::from_str(row.get()).ok()?;
     if preset.schema_version != 1 || preset.name.trim().is_empty() || !row.get().starts_with('{') {
@@ -35,6 +61,26 @@ fn visible(rows: &Rows) -> Vec<Preset> {
         .collect::<Vec<_>>();
     presets.sort_by(|left, right| left.name.cmp(&right.name));
     presets
+}
+
+fn snapshot(preset: &Preset) -> Result<Value, String> {
+    let mut value = serde_json::to_value(preset).map_err(|e| e.to_string())?;
+    // JavaScript sends 4.0 back as 4. Only normalize exactly representable
+    // integers in untyped controls. Larger values must fail closed on rounding.
+    if let Some(controls) = value
+        .pointer_mut("/runtime/controls")
+        .and_then(Value::as_object_mut)
+    {
+        for control in controls.values_mut() {
+            if let Some(n) = control.as_f64()
+                && n.fract() == 0.0
+                && n.abs() < (1u64 << 53) as f64
+            {
+                *control = Value::from(n as i64);
+            }
+        }
+    }
+    Ok(value)
 }
 
 // Only replace known fields on an explicit update. The editor omits cleared
@@ -91,12 +137,19 @@ impl PresetStore {
         // preset and must survive profile changes.
         let mut presets = Vec::new();
         let mut changes = Vec::new();
+        let keys = positions(&rows);
+        if keys.values().any(|indices| indices.len() > 1) {
+            warnings.push(format!("Duplicate preset names for the same engine in {}. Resolve duplicates and restart before editing them.", self.path.display()));
+        }
         for (index, row) in rows.iter().enumerate() {
             let Some(mut preset) = decode(row) else {
                 continue;
             };
             let r = &mut preset.runtime;
             if r.backend != LLAMA_CPP
+                && keys
+                    .get(&(r.backend.clone(), preset.name.clone()))
+                    .is_some_and(|indices| indices.len() == 1)
                 && let Some(model) = models
                     .get(&r.backend)
                     .and_then(|items| items.iter().find(|m| m.file == r.model))
@@ -112,11 +165,13 @@ impl PresetStore {
         }
         if !changes.is_empty()
             && let Err(error) = self.edit(|current| {
+                if current.len() != rows.len()
+                    || current.iter().zip(&rows).any(|(a, b)| a.get() != b.get())
+                {
+                    return Err("Presets changed during startup. Reload to retry.".into());
+                }
                 for (index, id) in changes {
-                    let row = current
-                        .get_mut(index)
-                        .filter(|r| r.get() == rows[index].get())
-                        .ok_or("Presets changed during startup. Reload to retry.")?;
+                    let row = &mut current[index];
                     let mut value: Value =
                         serde_json::from_str(row.get()).map_err(|e| e.to_string())?;
                     let runtime = value["runtime"]
@@ -134,47 +189,50 @@ impl PresetStore {
         presets
     }
 
+    #[cfg(test)]
     pub fn save(&self, preset: Preset) -> Result<Vec<Preset>, String> {
-        self.change(&preset.runtime.backend, &preset.name, Some(&preset), false)
+        self.change(Some(&preset), None)
     }
 
     pub fn add(&self, preset: &Preset) -> Result<(), String> {
-        self.change(&preset.runtime.backend, &preset.name, Some(preset), true)
-            .map(|_| ())
+        self.change(Some(preset), None).map(|_| ())
     }
 
-    pub fn delete(&self, backend: &str, name: &str) -> Result<Vec<Preset>, String> {
-        self.change(backend, name, None, false)
-    }
-
-    fn change(
+    // Missing expected means create only. Missing replacement means delete.
+    pub fn change(
         &self,
-        backend: &str,
-        name: &str,
         preset: Option<&Preset>,
-        append_only: bool,
+        expected: Option<&Preset>,
     ) -> Result<Vec<Preset>, String> {
-        if name.trim().is_empty() || preset.is_some_and(|p| p.schema_version != 1) {
+        let target = preset.or(expected).ok_or("Missing preset.")?;
+        if target.name.trim().is_empty() || target.schema_version != 1 {
             return Err("Use a version 1 preset with a name.".into());
         }
         let rows = self.edit(|rows| {
-            for (index, row) in rows.iter().enumerate() {
-                let old: Value = serde_json::from_str(row.get()).map_err(|e| e.to_string())?;
-                if old["name"] != name || old["runtime"]["backend"] != backend {
-                    continue;
+            let key = (target.runtime.backend.clone(), target.name.clone());
+            let matches = positions(rows).remove(&key).unwrap_or_default();
+            let Some(expected) = expected else {
+                if !matches.is_empty() {
+                    return Err("Preset already exists. Reload or choose another name.".into());
                 }
-                if append_only || decode(row).is_none() {
-                    return Err("Preset already exists. Choose another name.".into());
-                }
-                if let Some(preset) = preset {
-                    rows[index] = updated(old, preset)?;
-                } else {
-                    rows.remove(index);
-                }
+                rows.push(to_raw_value(target).map_err(|e| e.to_string())?);
                 return Ok(());
+            };
+            let [index] = matches.as_slice() else {
+                return Err(
+                    "Preset is missing or duplicated. Check presets.json and reload.".into(),
+                );
+            };
+            let row = &rows[*index];
+            let current = decode(row).ok_or("Preset is unreadable or unsupported.")?;
+            if snapshot(&current)? != snapshot(expected)? {
+                return Err("Preset changed on disk. Reload before editing it.".into());
             }
             if let Some(preset) = preset {
-                rows.push(to_raw_value(preset).map_err(|e| e.to_string())?);
+                let old = serde_json::from_str(row.get()).map_err(|e| e.to_string())?;
+                rows[*index] = updated(old, preset)?;
+            } else {
+                rows.remove(*index);
             }
             Ok(())
         })?;
@@ -237,9 +295,11 @@ mod tests {
         let mut p = valid.remove(0);
         assert_eq!(p.runtime.model_id, "m");
         assert_eq!(store.load().unwrap()[0].runtime.model_id, "m");
+        let expected = p.clone();
         p.runtime.controls.clear();
         p.runtime.kv_pool = None;
-        store.save(p.clone()).unwrap();
+        store.change(Some(&p), Some(&expected)).unwrap();
+        let saved_preset = p.clone();
         let rows = store.read().unwrap();
         let saved: Value = serde_json::from_str(rows[0].get()).unwrap();
         assert_eq!(saved["extra"], true);
@@ -251,14 +311,65 @@ mod tests {
             p.name = name.into();
             assert!(store.save(p.clone()).is_err());
             assert!(store.add(&p).is_err());
-            assert!(store.delete("Basalt", name).is_err());
+            assert!(store.change(None, Some(&p)).is_err());
         }
         p.name = "Imported".into();
         store.add(&p).unwrap();
-        assert_eq!(store.delete("Basalt", "Daily").unwrap().len(), 1);
+        assert_eq!(store.change(None, Some(&saved_preset)).unwrap().len(), 1);
         let rows = store.read().unwrap();
         assert_eq!(rows[0].get(), future.to_string());
         assert_eq!(rows[1].get(), broken);
+    }
+
+    #[test]
+    fn duplicate_keys_block_migration_updates_and_deletes_in_either_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = PresetStore::new(dir.path().into());
+        fs::write(dir.path().join("m.basalt"), []).unwrap();
+        let models = crate::model_catalog::discover(dir.path()).unwrap();
+        let good = fixture();
+        let broken = r#"{"runtime":{"backend":"Basalt"},"name":"Daily","future":1e999}"#;
+        for content in [
+            format!("[{good},{good}]"),
+            format!("[{good},{broken}]"),
+            format!("[{broken},{good}]"),
+        ] {
+            fs::write(&store.path, &content).unwrap();
+            let mut warnings = vec![];
+            let p = store.for_desktop(&models, &mut warnings).remove(0);
+            assert!(warnings.iter().any(|w| w.contains("Duplicate")));
+            assert!(store.change(Some(&p), Some(&p)).is_err());
+            assert!(store.change(None, Some(&p)).is_err());
+            assert!(store.add(&p).is_err());
+            assert_eq!(fs::read_to_string(&store.path).unwrap(), content);
+        }
+    }
+
+    #[test]
+    fn recovered_and_changed_presets_require_a_fresh_snapshot() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = PresetStore::new(dir.path().into());
+        let other = r#"{"name":"Daily","runtime":{"backend":"Other"},"future":1e999}"#;
+        let mut good = fixture();
+        good["runtime"]["controls"]["scale"] = json!(4.0);
+        fs::write(&store.path, format!("[{other},{good}]")).unwrap();
+        let loaded = store.load().unwrap().remove(0);
+        let mut payload = serde_json::to_value(&loaded).unwrap();
+        payload["runtime"]["controls"]["scale"] = json!(4);
+        let expected: Preset = serde_json::from_value(payload).unwrap();
+        let mut replacement = loaded.clone();
+        replacement.runtime.context *= 2;
+        assert!(store.change(Some(&replacement), None).is_err());
+        let latest = store
+            .change(Some(&replacement), Some(&expected))
+            .unwrap()
+            .remove(0);
+        assert!(store.change(Some(&loaded), Some(&expected)).is_err());
+        assert!(store.change(None, Some(&expected)).is_err());
+        store.change(None, Some(&latest)).unwrap();
+        assert!(store.change(Some(&loaded), Some(&latest)).is_err());
+        assert_eq!(store.read().unwrap()[0].get(), other);
+        store.change(Some(&loaded), None).unwrap();
     }
 
     #[test]
@@ -278,7 +389,8 @@ mod tests {
                 .save(serde_json::from_value(fixture()).unwrap())
                 .is_err()
         );
-        assert!(store.delete("Basalt", "Daily").is_err());
+        let p = serde_json::from_value(fixture()).unwrap();
+        assert!(store.change(None, Some(&p)).is_err());
         assert_eq!(fs::read_to_string(&store.path).unwrap(), "[{");
     }
 }

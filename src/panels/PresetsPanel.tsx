@@ -59,8 +59,8 @@ function PresetDetails({ data, preset, onClose, onApply }: { data: BootstrapData
 export function PresetsPanel({ data, backends, presets, presetName, onPresetNameChange, onSave, onRemove, onApply, runtime, generation, busy }: {
   data: BootstrapData;
   backends: Backend[];
-  presets: Preset[]; presetName: string; onPresetNameChange: (name: string) => void; onSave: () => void;
-  onRemove: (backend: Backend, name: string) => void; onApply: (preset: Preset) => void; runtime: RuntimeSettings; generation: GenerationSettings;
+  presets: Preset[]; presetName: string; onPresetNameChange: (name: string) => void; onSave: (expected: Preset | null) => void;
+  onRemove: (expected: Preset) => void; onApply: (preset: Preset) => void; runtime: RuntimeSettings; generation: GenerationSettings;
   busy: boolean;
 }) {
   const [folder, setFolder] = useState<Backend>(runtime.backend);
@@ -69,9 +69,11 @@ export function PresetsPanel({ data, backends, presets, presetName, onPresetName
   const visible = presets.filter((preset) => preset.runtime.backend === folder);
   const suggestion = summary(runtime, generation, data.capabilities[runtime.backend], true);
   const name = presetName.trim() || runtime.model;
-  const replacesPreset = presets.some(
+  const existing = presets.find(
     (preset) => preset.runtime.backend === runtime.backend && preset.name === name,
   );
+  const implicitUpdate = !!existing && !presetName.trim();
+  const canSave = !busy && !!name && !implicitUpdate;
   return (
     <Panel number="03" title="Saved presets">
       <nav className="preset-folders" aria-label="Configuration folders">
@@ -80,24 +82,25 @@ export function PresetsPanel({ data, backends, presets, presetName, onPresetName
       <div className="preset-library">
         <section className="preset-list" aria-label={`${folder} configurations`}>
           {visible.length === 0 && <p className="empty">No {folder} presets saved yet.</p>}
-          {visible.map((preset) => <article className="preset" key={preset.name}>
+          {visible.map((preset, index) => <article className="preset" key={`${preset.name}-${index}`}>
             <button type="button" className="preset-main" onClick={() => setSelected(preset)}>
               <Glyph name="presets" size={16} />
               <span className="preset-copy"><strong>{preset.name}</strong><small>{summary(preset.runtime, preset.generation, data.capabilities[folder])}</small></span><Glyph name="arrow" size={15} /></button>
-            <button type="button" className="preset-delete" disabled={busy} onClick={() => { if (window.confirm(`Delete ${preset.runtime.backend} configuration “${preset.name}”?`)) onRemove(preset.runtime.backend, preset.name); }} aria-label={`Delete ${preset.name}`}><Glyph name="trash" size={15} /></button>
+            <button type="button" className="preset-delete" disabled={busy} onClick={() => { if (window.confirm(`Delete ${preset.runtime.backend} configuration “${preset.name}”?`)) onRemove(preset); }} aria-label={`Delete ${preset.name}`}><Glyph name="trash" size={15} /></button>
           </article>)}
         </section>
         <form id="preset-save" className="preset-save" onSubmit={(event) => {
           event.preventDefault();
-          if (busy || !name) return;
+          if (!canSave) return;
           setFolder(runtime.backend);
-          onSave();
+          onSave(existing ?? null);
         }}>
           <label className="preset-eyebrow" htmlFor="preset-name">Save to {runtime.backend}</label>
           <div className="preset-compose">
             <input id="preset-name" placeholder="Preset name" value={presetName} onChange={(event) => onPresetNameChange(event.target.value)} />
-            <button type="submit" className="primary" disabled={busy || !name}>{replacesPreset ? "Update" : "Save current"}</button>
+            <button type="submit" className="primary" disabled={!canSave}>{existing && !implicitUpdate ? "Update" : "Save current"}</button>
           </div>
+          {implicitUpdate && <small role="status">A preset already uses this filename. Enter a new name or load the preset to update it.</small>}
           {runtime.model && <button type="button" className="preset-suggest" onClick={() => onPresetNameChange(suggestion)}>Use suggested name</button>}
         </form>
       </div>

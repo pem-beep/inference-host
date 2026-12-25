@@ -120,17 +120,20 @@ async fn save_setup(
 }
 
 #[tauri::command]
-fn save_preset(preset: Preset, state: State<'_, AppState>) -> Result<Vec<Preset>, String> {
-    state.presets.save(preset)
+fn save_preset(
+    preset: Preset,
+    expected: Option<Preset>,
+    state: State<'_, AppState>,
+) -> Result<Vec<Preset>, String> {
+    state.presets.change(Some(&preset), expected.as_ref())
 }
 
 #[tauri::command]
 fn delete_preset(
-    backend: String,
-    name: String,
+    expected: Preset,
     state: State<'_, AppState>,
 ) -> Result<Vec<Preset>, String> {
-    state.presets.delete(&backend, &name)
+    state.presets.change(None, Some(&expected))
 }
 
 #[tauri::command]
