@@ -183,11 +183,11 @@ fn write_pi(path: &Path, preset: &Preset) -> Result<(), String> {
 
     backup_file(path, &source)?;
     backup_file(&settings_path, &settings_source)?;
-    fs::write(&settings_path, format!("{settings_output}\n"))
-        .map_err(|error| format!("Could not write {}: {error}", settings_path.display()))?;
-
+    // A failed model update must never select a missing default in Pi.
     fs::write(path, format!("{output}\n"))
-        .map_err(|error| format!("Could not write {}: {error}", path.display()))
+        .map_err(|error| format!("Could not write {}: {error}", path.display()))?;
+    fs::write(&settings_path, format!("{settings_output}\n"))
+        .map_err(|error| format!("Could not write {}: {error}", settings_path.display()))
 }
 
 fn update_hermes_model(entry: &mut serde_yaml_ng::Mapping, key: &str, preset: &Preset) {
@@ -319,7 +319,14 @@ fn write_deepseek(path: &Path, preset: &Preset) -> Result<(), String> {
         return Err("DeepSeek local-llm needs the local endpoint".into());
     }
     let models = local.get_mut("models").and_then(Y::as_sequence_mut).ok_or("DeepSeek local-llm models not found")?;
-    let model = models.first_mut().and_then(Y::as_mapping_mut).ok_or("DeepSeek local model not found")?;
+    // A single slot follows the runtime. In a multi-model list only edit an
+    // exact match, so the other local models and their options survive.
+    let id = preset.runtime.model_id.as_str();
+    let index = if models.len() == 1 { 0 } else {
+        models.iter().position(|m| m.get("id").and_then(Y::as_str) == Some(id))
+            .ok_or("DeepSeek needs a matching local model or a single local slot")?
+    };
+    let model = models[index].as_mapping_mut().ok_or("DeepSeek local model not found")?;
     let previous_id = model.get("id").and_then(Y::as_str).unwrap_or("").to_owned();
     model.insert("id".into(), preset.runtime.model_id.clone().into());
     model.insert("name".into(), format!("{}: {}", preset.runtime.backend, preset.runtime.model).into());
@@ -425,6 +432,22 @@ mod tests {
             assert_eq!(fs::read_to_string(&path).unwrap(), source);
             assert!(!backup_path(&path).exists());
         }
+    }
+
+    #[test]
+    fn deepseek_multi_model_routes_only_update_the_matching_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cordis.patch.yml");
+        let source = "- id: llm-pi-ai\n  config:\n    providers:\n      local-llm:\n        baseURL: http://127.0.0.1:8080/v1\n        models: [{id: keep, maxTokens: 42}, {id: selected}]";
+        fs::write(&path, source).unwrap();
+        assert!(write_deepseek(&path, &preset("missing")).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), source);
+        write_deepseek(&path, &preset("selected")).unwrap();
+        let updated: serde_yaml_ng::Value = serde_yaml_ng::from_slice(&fs::read(path).unwrap()).unwrap();
+        let models = &updated[0]["config"]["providers"]["local-llm"]["models"];
+        assert_eq!(models[0]["id"].as_str(), Some("keep"));
+        assert_eq!(models[0]["maxTokens"].as_u64(), Some(42));
+        assert_eq!(models[1]["maxTokens"].as_u64(), Some(32768));
     }
 
     #[test]
