@@ -128,7 +128,7 @@ test("first-run setup is limited to unconfigured desktop sessions", () => {
     { enginePaths: { LLAMA_SERVER: { exists: false } } },
     { presets: [{}] },
     { status: { phase: "connected" } },
-    { lockedKeys: ["LLM_CONTROL_SETTINGS"] },
+    { lockedKeys: ["INFERENCE_HOST_SETTINGS"] },
     { ninferDocker: { image: "local/test" } },
   ]) assert.equal(needsSetup({ ...fresh, ...overrides }), false);
 });

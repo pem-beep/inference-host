@@ -157,7 +157,7 @@ export function needsSetup(data: BootstrapData) {
   // The browser preview has no desktop paths. Never interrupt a running server,
   // an existing installation, or a configured single-file Docker engine.
   return data.status.phase === "stopped" && !!data.enginePaths
-    && !data.presets.length && !data.ninferDocker && !data.lockedKeys?.includes("LLM_CONTROL_SETTINGS")
+    && !data.presets.length && !data.ninferDocker && !data.lockedKeys?.includes("INFERENCE_HOST_SETTINGS")
     && !Object.keys(data.enginePaths).length
     && !Object.keys(data.capabilities).some(id => configuredModel(data, id));
 }

@@ -3,9 +3,9 @@
 # Local setup saves paths in settings.local.toml (gitignored). For manual
 # setup, copy this template once. Precedence, highest first:
 #
-#   1. Environment variables: LLM_MODEL_DIR, LLM_CONTROL_DATA_DIR,
+#   1. Environment variables: INFERENCE_HOST_MODEL_DIR, INFERENCE_HOST_DATA_DIR,
 #      LLAMA_SERVER, FAST_MTP_SERVER, INFERNIX_SERVER, PI_MODELS_FILE
-#      (LLM_CONTROL_SETTINGS points at an explicit settings file)
+#      (INFERENCE_HOST_SETTINGS points at an explicit settings file)
 #   2. settings.local.toml   (personal, gitignored)
 #   3. settings.toml         (Windows defaults)
 #
@@ -13,7 +13,7 @@
 # (usually ~/.config/inference-host/settings.local.toml).
 # On Windows, run.bat and dev.bat use the checkout's settings.local.toml.
 # The portable build reads and writes settings beside inference-host.exe.
-# Set LLM_CONTROL_SETTINGS to select a different file explicitly.
+# Set INFERENCE_HOST_SETTINGS to select a different file explicitly.
 # Relative paths resolve beside the settings file. Use forward slashes.
 
 # Folder scanned for models: *.gguf for llama.cpp, *.ninfer for NInfer,
@@ -22,7 +22,7 @@
 model_dir = "models"
 
 # Optional trusted JSON file for llama.cpp model aliases and companion files.
-# LLM_MODEL_PROFILES overrides this path. Restart after editing profiles.
+# INFERENCE_HOST_MODEL_PROFILES overrides this path. Restart after editing profiles.
 model_profiles = ""
 
 # Where presets and runtime state are stored.

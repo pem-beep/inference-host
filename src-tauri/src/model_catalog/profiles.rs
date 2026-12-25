@@ -200,7 +200,7 @@ impl Profiles {
             .expect("Invalid built-in model profiles");
         if let Some(path) = local {
             let result = if !path.is_absolute() {
-                Err("Use an absolute path for LLM_MODEL_PROFILES".to_string())
+                Err("Use an absolute path for INFERENCE_HOST_MODEL_PROFILES".to_string())
             } else {
                 fs::read_to_string(path)
                     .map_err(|e| e.to_string())

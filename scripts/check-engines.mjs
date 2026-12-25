@@ -20,13 +20,13 @@ try {
   const env = {
     ...process.env,
     INFERENCE_HOST_FIXTURE: work,
-    LLM_ENGINE_DIR: directory,
-    LLM_MODEL_DIR: work,
-    LLM_MODEL_PROFILES: "",
-    LLM_CONTROL_DATA_DIR: work,
-    LLM_CONTROL_SETTINGS: join(work, "empty.toml"),
+    INFERENCE_HOST_ENGINE_DIR: directory,
+    INFERENCE_HOST_MODEL_DIR: work,
+    INFERENCE_HOST_MODEL_PROFILES: "",
+    INFERENCE_HOST_DATA_DIR: work,
+    INFERENCE_HOST_SETTINGS: join(work, "empty.toml"),
   };
-  writeFileSync(env.LLM_CONTROL_SETTINGS, "");
+  writeFileSync(env.INFERENCE_HOST_SETTINGS, "");
 
   const presets = files.map(name => {
     const path = join(directory, name);

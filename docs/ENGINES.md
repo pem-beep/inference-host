@@ -54,28 +54,28 @@ The app copies imports to `installed-engines.local.json` beside `settings.local.
 Use this method for v0.2.0, for an explicit custom settings filename, or when you want to edit definitions in place. For v0.2.0, use [that release’s example](https://github.com/pem-beep/inference-host/blob/v0.2.0/examples/engines/example.json) or remove `cli.controls` from the current example. Choose one method per engine. With the [quickstart layout](../README.md#quickstart), quit the host and run these commands from the repository root. Adjust the executable location to match your installation.
 
 ```powershell
-$env:LLM_ENGINE_DIR = (Resolve-Path .\examples\engines).Path
+$env:INFERENCE_HOST_ENGINE_DIR = (Resolve-Path .\examples\engines).Path
 $env:EXAMPLE_SERVER = (Resolve-Path .\bin\llama.cpp\llama-server.exe).Path
-npm.cmd run check:engines -- $env:LLM_ENGINE_DIR
+npm.cmd run check:engines -- $env:INFERENCE_HOST_ENGINE_DIR
 .\run.bat
 ```
 
 For a [Linux desktop build](README.md#linux-desktop), run the equivalent commands in a shell. Adjust the server path for your installation.
 
 ```sh
-export LLM_ENGINE_DIR="$PWD/examples/engines"
+export INFERENCE_HOST_ENGINE_DIR="$PWD/examples/engines"
 export EXAMPLE_SERVER="$PWD/bin/llama.cpp/llama-server"
-npm run check:engines -- "$LLM_ENGINE_DIR"
+npm run check:engines -- "$INFERENCE_HOST_ENGINE_DIR"
 ./src-tauri/target/release/inference-host
 ```
 
 The environment variables apply to this shell and its children. The validation command checks definitions without starting any server or requiring a GPU or model. A missing executable is reported separately when you select the engine. The browser preview only shows built-ins.
 
-1. For a permanent addition, copy the sample into a dedicated trusted directory, give it a unique filename and set `LLM_ENGINE_DIR` to that directory's absolute path. The panel reads top-level JSON files in filename order. It never searches the model folder for definitions.
+1. For a permanent addition, copy the sample into a dedicated trusted directory, give it a unique filename and set `INFERENCE_HOST_ENGINE_DIR` to that directory's absolute path. Inference Host reads top-level JSON files in filename order. It never searches the model folder for definitions.
 2. Edit `id`, `engine.summary`, capabilities, `cli.env`, `cli.extension` and `cli.args`. Set the named environment variable to your server’s full executable path or use its lowercase name in `settings.local.toml` (for example `example_server = "bin/server.exe"`). Relative paths resolve beside the settings file. Environment variables win. Review the arguments as carefully as a launch script. A definition can instruct a process to read or write files or listen on the network.
 3. Validate again. Select the engine under Runtime. Check **Engine setup issues** if its entry is missing. Invalid files are skipped individually. IDs are case-insensitively unique and the first definition wins. Built-ins always take precedence.
 4. Use a matching model in the configured model folder. Inspect the command, start the server, verify the alias at `GET http://127.0.0.1:8080/v1/models`, and generate a reply from your preferred OpenAI-compatible client. Save a preset, restart and reload it. A successful dry run alone cannot establish model compatibility.
-5. To disable a definition, move its JSON file out of the configured directory or unset `LLM_ENGINE_DIR` and restart. Existing presets stay on disk. Keep the same case-sensitive ID when restoring a definition.
+5. To disable a definition, move its JSON file out of the configured directory or unset `INFERENCE_HOST_ENGINE_DIR` and restart. Existing presets stay on disk. Keep the same case-sensitive ID when restoring a definition.
 
 ## Version 1 reference
 
@@ -92,7 +92,7 @@ The outer object contains `version` (1), `id` and `engine`. Start IDs with an AS
 | `generationEfforts` | Reasoning choices for the editor. Defaults to `low`, `medium`, `high`, `xhigh`. Bind `{reasoningEffort}` to pass a choice to the server. Include `none` only when the server accepts it as a literal value. |
 | `cli.extension` | One lowercase file extension without a dot. File matching ignores case |
 | `cli.env` | Uppercase executable environment variable ending in `_SERVER` |
-| `cli.workingDir` | Optional `bin` for the executable directory or `parent` for its parent. Otherwise inherit the panel's working directory |
+| `cli.workingDir` | Optional `bin` for the executable directory or `parent` for its parent. Otherwise inherit the host's working directory |
 | `cli.metrics` | Optional numeric metrics format, `llama.cpp` or `basalt`. Omit for engines without a compatible endpoint. |
 | `cli.args` | An array of individual arguments. Include `{model}` and use a separate string for each flag and value |
 | `cli.optionalArgs` | Optional list of flag and generation token pairs. The host omits each pair until the user sets a value in **Generation defaults**. |
@@ -142,7 +142,7 @@ The optional `default` seeds a fresh selection and the import preview. Loading a
 Use a profile to give a GGUF file an alias, context size or companion files. Profiles apply to the built-in **llama.cpp** engine. They cannot add flags or choose arbitrary executables.
 
 1. Save a file such as `model-profiles.local.json` beside `settings.local.toml`. Start with the example below and replace the filenames. Only `file` is required for each model.
-2. Set `model_profiles = "model-profiles.local.json"` in `settings.local.toml`. Alternatively, set `LLM_MODEL_PROFILES` to the absolute path of the JSON file.
+2. Set `model_profiles = "model-profiles.local.json"` in `settings.local.toml`. Alternatively, set `INFERENCE_HOST_MODEL_PROFILES` to the absolute path of the JSON file.
 3. Restart Inference Host. Select the model in **Runtime**, check the draft and projector status in **Engines**, then verify the launch in **Inspect command**.
 
 ```json
@@ -211,7 +211,7 @@ The Rust round-trip test loads the example in an isolated child, discovers a dum
 
 ## Scope
 
-Version 1 targets a single server serving an OpenAI-compatible API on loopback port 8080. Multiple engines can match the same extension. The panel cannot tell whether every file with that extension will load. Check the engine's logging behavior independently.
+Version 1 targets a single server serving an OpenAI-compatible API on loopback port 8080. Multiple engines can match the same extension. Inference Host cannot tell whether every file with that extension will load. Check the engine's logging behavior independently.
 
 Basalt uses the generic launcher. llama.cpp adds the companion protocols above. NInfer, Infernix and Strata retain custom launch and discovery code. New protocols, custom preparation, other control types and engine-specific log parsing still require code.
 
