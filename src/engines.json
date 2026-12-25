@@ -55,7 +55,7 @@
     "Basalt": {
       "generationEfforts": ["none", "low", "high", "xhigh"],
       "summary": "Native / .basalt",
-      "kvTypes": ["int8"], "defaultKvType": "int8",
+      "kvTypes": ["int8", "fp16", "nvfp4"], "defaultKvType": "int8",
       "specOptions": ["none"], "defaultSpec": "none",
       "cli": {
         "extension": "basalt", "metrics": "basalt", "env": "BASALT_SERVER", "workingDir": "parent",
@@ -66,6 +66,25 @@
           "--kv", "{kv}", "--fit-max-tokens", "--max-running", "{concurrency}",
           "--health-loading", "503", "--cors-origin", "http://tauri.localhost",
           "--cors-origin", "https://tauri.localhost", "--cors-origin", "http://localhost:1420"
+        ],
+        "controls": [
+          {
+            "id": "drafter", "label": "Speculative decoding", "type": "choice",
+            "flag": "--drafter", "options": ["off", "dflash2", "mtp"], "omit": "off"
+          },
+          {
+            "id": "draftWindow", "label": "Draft window", "type": "integer",
+            "flag": "--spec", "min": 2, "max": 32,
+            "when": { "control": "drafter", "notEquals": "off" }, "inactiveValue": 0
+          },
+          {
+            "id": "vision", "label": "Vision", "type": "choice",
+            "flag": "--vision", "options": ["off", "dynamic", "cpu"]
+          },
+          {
+            "id": "reasoningBudget", "label": "Reasoning budget", "type": "integer",
+            "flag": "--reasoning-budget-tokens", "min": 0
+          }
         ],
         "optionalArgs": [
           ["--temperature", "{temperature}"],

@@ -527,6 +527,160 @@ mod tests {
     }
 
     #[test]
+    fn basalt_rechecks_the_selected_pack_before_forcing_a_drafter() {
+        use crate::domain::BASALT;
+        let dir = tempfile::tempdir().unwrap();
+        let mut paths = paths_with_model(dir.path());
+        let exe = dir.path().join("bin/basalt.exe");
+        std::fs::create_dir(exe.parent().unwrap()).unwrap();
+        crate::platform::test_executable(&exe);
+        paths.servers.insert("BASALT_SERVER".into(), exe);
+        let mut p = preset(0, "none");
+        p.runtime.backend = BASALT.into();
+        p.runtime.model = "sample.basalt".into();
+        let model = dir.path().join(&p.runtime.model);
+        let write_pack = |meta: &str, dflash: bool, mtp: bool| {
+            let mut bytes = vec![0u8; 65536];
+            bytes[..8].copy_from_slice(b"BASALTMF");
+            bytes[8] = 3;
+            bytes[12] = 3;
+            let sections = [
+                ("meta", meta),
+                ("dflash2", if dflash { "d" } else { "" }),
+                ("mtp/dense", if mtp { "m" } else { "" }),
+            ];
+            for (i, (name, data)) in sections.iter().enumerate() {
+                let base = 64 + i * 128;
+                let offset = bytes.len() as u64;
+                bytes[base..base + name.len()].copy_from_slice(name.as_bytes());
+                bytes[base + 64..base + 72].copy_from_slice(&offset.to_le_bytes());
+                bytes[base + 72..base + 80].copy_from_slice(&(data.len() as u64).to_le_bytes());
+                bytes.extend_from_slice(data.as_bytes());
+            }
+            std::fs::write(&model, bytes).unwrap();
+        };
+        let meta = r#"{"gguf_kv":{"general.architecture":"qwen4exp"}}"#;
+        let large = serde_json::json!({
+            "gguf_kv": {"general.architecture": "qwen4exp", "tokens": "x".repeat(70_000)}
+        }).to_string();
+        write_pack(&large, true, true);
+        let catalog = crate::model_catalog::discover(dir.path()).unwrap();
+        let info = serde_json::to_value(&catalog[BASALT][0]).unwrap();
+        assert_eq!(info["canSelectDrafter"], true);
+        assert_eq!(info["acceleration"], "DFlash2 + MTP");
+        for drafter in ["dflash2", "mtp"] {
+            p.runtime.controls.insert("drafter".into(), drafter.into());
+            let plan = build(&paths, &p).unwrap();
+            assert!(plan.args.windows(2).any(|args| args == ["--drafter", drafter]));
+        }
+        let late = format!("{}{meta}", " ".repeat(70_000));
+        for (data, dflash, mtp) in [
+            (meta, true, false),
+            (meta, false, true),
+            (r#"{"gguf_kv":{"general.architecture":"other"}}"#, true, true),
+            (r#"{"other":{"general.architecture":"qwen4exp"}}"#, true, true),
+            (&late, true, true),
+            (&meta[..meta.len() - 1], true, true),
+            ("invalid", true, true),
+        ] {
+            write_pack(data, dflash, mtp);
+            for drafter in ["dflash2", "mtp"] {
+                p.runtime.controls.insert("drafter".into(), drafter.into());
+                assert!(build(&paths, &p).unwrap_err().contains("Automatic or Off"));
+            }
+            p.runtime.controls.clear();
+            assert!(build(&paths, &p).is_ok());
+            p.runtime.controls.insert("drafter".into(), "off".into());
+            assert!(build(&paths, &p).is_ok());
+        }
+    }
+
+    #[test]
+    fn basalt_v1_keeps_auto_and_off_preserves_the_selected_window() {
+        use crate::domain::BASALT;
+        let cli = crate::engines::cli(BASALT).unwrap();
+        let mut fresh = preset(0, "none");
+        fresh.runtime.backend = BASALT.into();
+        fresh.runtime.model = "sample.basalt".into();
+        let model = Path::new(&fresh.runtime.model);
+        let old = serde_json::to_value(&fresh).unwrap();
+        assert_eq!(old["schemaVersion"], 1);
+        assert!(old["runtime"].get("controls").is_none());
+        let mut p: Preset = serde_json::from_value(old).unwrap();
+        let base = cli.arguments(model, &p).unwrap();
+        let engine = &crate::engines::registry()[BASALT];
+        fresh.runtime.kv_type = engine.default_kv_type.clone();
+        fresh.runtime.spec = engine.default_spec.clone();
+        assert_eq!(base, cli.arguments(model, &fresh).unwrap());
+        assert!(base.windows(2).any(|args| args == ["--kv", "int8"]));
+        for flag in ["--drafter", "--spec", "--vision", "--reasoning-budget-tokens"] {
+            assert!(!base.iter().any(|arg| arg == flag));
+        }
+        let extra = |p: &Preset| {
+            let args = cli.arguments(model, p).unwrap();
+            args.strip_prefix(base.as_slice()).unwrap().to_vec()
+        };
+        for drafter in ["dflash2", "mtp"] {
+            p.runtime.controls.insert("drafter".into(), drafter.into());
+            assert_eq!(extra(&p), ["--drafter", drafter]);
+        }
+        p.runtime.controls.insert("drafter".into(), "off".into());
+        assert_eq!(extra(&p), ["--spec", "0"]);
+        p.runtime.controls.insert("draftWindow".into(), 8.into());
+        let saved = serde_json::to_value(&p).unwrap();
+        let mut restored: Preset = serde_json::from_value(saved).unwrap();
+        assert_eq!(extra(&restored), ["--spec", "0"]);
+        assert_eq!(restored.runtime.controls["draftWindow"], 8);
+        for drafter in ["dflash2", "mtp"] {
+            restored.runtime.controls.insert("drafter".into(), drafter.into());
+            assert_eq!(extra(&restored), ["--drafter", drafter, "--spec", "8"]);
+        }
+        restored.runtime.controls.remove("drafter");
+        assert_eq!(extra(&restored), ["--spec", "8"]);
+        restored.runtime.controls.remove("draftWindow");
+        assert_eq!(cli.arguments(model, &restored).unwrap(), base);
+    }
+
+    #[test]
+    fn basalt_validates_kv_vision_budget_and_draft_settings_before_launch() {
+        use crate::domain::BASALT;
+        let dir = tempfile::tempdir().unwrap();
+        let mut paths = paths_with_model(dir.path());
+        let exe = dir.path().join("basalt.exe");
+        crate::platform::test_executable(&exe);
+        paths.servers.insert("BASALT_SERVER".into(), exe);
+        let mut p = preset(0, "none");
+        p.runtime.backend = BASALT.into();
+        p.runtime.model = "sample.basalt".into();
+        std::fs::write(dir.path().join(&p.runtime.model), b"").unwrap();
+        for (kv, vision, budget) in [
+            ("int8", "off", 0), ("fp16", "cpu", 512), ("nvfp4", "dynamic", 4096),
+        ] {
+            p.runtime.kv_type = kv.into();
+            p.runtime.controls.insert("vision".into(), vision.into());
+            p.runtime.controls.insert("reasoningBudget".into(), budget.into());
+            let saved: Preset = serde_json::from_value(serde_json::to_value(&p).unwrap()).unwrap();
+            let args = build(&paths, &saved).unwrap().args;
+            assert!(args.windows(2).any(|args| args == ["--kv", kv]));
+            assert_eq!(args[args.len() - 4..], [
+                "--vision", vision, "--reasoning-budget-tokens", &budget.to_string(),
+            ]);
+        }
+        p.runtime.controls.clear();
+        for (key, value) in [
+            ("drafter", "auto".into()), ("draftWindow", 0.into()), ("draftWindow", 1.into()),
+            ("draftWindow", 33.into()), ("vision", "on".into()), ("reasoningBudget", (-1).into()),
+            ("reasoningBudget", 1.5.into()),
+        ] {
+            p.runtime.controls.insert(key.into(), value);
+            assert!(build(&paths, &p).unwrap_err().contains(key));
+            p.runtime.controls.clear();
+        }
+        p.runtime.kv_type = "f16".into();
+        assert!(build(&paths, &p).unwrap_err().contains("KV type"));
+    }
+
+    #[test]
     fn kv_reservations_are_optional_and_span_the_requested_slots() {
         use crate::domain::{BASALT, KvPool};
         let cli = crate::engines::cli(BASALT).unwrap();

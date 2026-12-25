@@ -191,6 +191,7 @@ export function EnginePanel({
           </small>
         </Field>
       )}
+      <div className="field-grid engine-options">
       {(bound.kv || staleKv) && <Field label="KV cache precision" badge="Restart">
         <select
           value={runtime.kvType}
@@ -207,6 +208,10 @@ export function EnginePanel({
         </select>
         {staleKv && <small role="alert">Choose a supported KV cache precision.</small>}
         {runtime.backend === "Infernix" && runtime.kvType === "vq2" && <small role="status">{vq2Warning}</small>}
+        {runtime.backend === "Basalt" && !staleKv && <small>
+          {runtime.kvType === "nvfp4" ? "Lower memory use. Requires a compatible pack and GPU."
+            : runtime.kvType === "fp16" ? "Uses more memory than INT8." : "Available formats depend on the pack."}
+        </small>}
       </Field>}
       {runtime.backend === "Infernix" && (
         <Field label="Token embeddings" badge="Restart">
@@ -229,7 +234,6 @@ export function EnginePanel({
           </small>
         </Field>
       )}
-      <div className="field-grid">
         {cli?.kvPoolFlag ? <div className="kv-reservation">
           <Field label="KV reservation" badge="Shared across slots">
             <select value={typeof runtime.kvPool === "number" ? "custom" : runtime.kvPool ?? "dynamic"}
@@ -273,11 +277,9 @@ export function EnginePanel({
               ? "Clear for automatic sizing, which can use most of the GPU memory."
               : `At least ${runtime.context.toLocaleString()} tokens. Clear for automatic sizing.`}</small>
           </Field>}
-        <Field label="Speculation" badge={managed ? "Automatic" : "Restart"}>
+        {(runtime.backend !== "Basalt" || staleSpec) && <Field label="Speculation" badge={managed ? "Automatic" : "Restart"}>
           {managed && !staleSpec ? <output className="spec-readout">
             <strong>{speculationSetting(runtime, capability, selected)}</strong>
-            {runtime.backend === "Basalt" && selected?.acceleration &&
-              <small>In pack · {selected.acceleration}</small>}
           </output> : <select
             value={runtime.spec || capability.defaultSpec}
             onChange={(event) =>
@@ -295,11 +297,9 @@ export function EnginePanel({
           {llama && !fastChanged && selected?.draftPresent === false &&
             <small>{selected.acceleration === "FastMTP" ? "FastMTP draft required." : "DFlash2 draft missing."} Check the profile and rescan files.</small>}
           {dflash && selected?.draftPresent === undefined && <small>DFlash2 requires a matching model profile.</small>}
-          {managed && runtime.backend === "Basalt" && selected?.acceleration &&
-            <small>Basalt selects the drafter at startup. Monitor shows draft acceptance.</small>}
-        </Field>
+        </Field>}
       </div>
-      <EngineControls controls={cli?.controls} runtime={runtime} onRuntimeChange={onRuntimeChange} />
+      <EngineControls controls={cli?.controls} runtime={runtime} model={selected} onRuntimeChange={onRuntimeChange} />
     </Panel>
   );
 }

@@ -1,6 +1,6 @@
 import { Glyph } from "../Glyph";
 import { useEffect, useRef, useState } from "react";
-import { formatTokens, generationBinding, generationFields, kvSetting, runtimeBindings, speculationSetting } from "../runtimeSettings";
+import { controlActive, formatTokens, generationBinding, generationFields, kvSetting, runtimeBindings, speculationSetting } from "../runtimeSettings";
 import type { BootstrapData, Backend, BackendCapability, GenerationSettings, Preset, RuntimeSettings } from "../types";
 import { Panel } from "../ui";
 
@@ -11,6 +11,7 @@ function summary(runtime: RuntimeSettings, generation: GenerationSettings, cap: 
     name && runtime.model.replace(/\.[^.]+$/, ""),
     bound.context && formatTokens(runtime.context) + (name ? "" : " context"),
     bound.kv && runtime.kvType.toUpperCase(),
+    runtime.backend === "Basalt" && (runtime.controls?.drafter || runtime.controls?.draftWindow) && speculationSetting(runtime, cap),
     (bound.spec || runtime.backend === "llama.cpp") && runtime.spec && runtime.spec !== "none" && runtime.spec.toUpperCase(),
     generationBinding(runtime, cap, "maxTokens").destination !== "Saved only" &&
       formatTokens(generation.maxTokens) + (name ? " out" : " output"),
@@ -33,12 +34,17 @@ function PresetDetails({ data, preset, onClose, onApply }: { data: BootstrapData
     [bound.multiplier ? "Context multiplier" : "Concurrency", bound.slots || bound.multiplier ? String(r.concurrency) : "Engine managed"],
     ["KV type", bound.kv ? r.kvType : "Engine managed"], ...(kv ? [[kv.label, kv.value] as [string, string]] : []),
     ["Speculation setting", speculationSetting(r, data.capabilities[r.backend],
-      data.models[r.backend]?.find(model => model.file === r.model))], ["Vision", r.vision ? "On" : "Off"],
-    ["Token embeddings", r.backend === "Infernix" && r.embeddingHost ? "Host RAM" : "GPU / default"],
+      data.models[r.backend]?.find(model => model.file === r.model))],
   ];
+  if (r.backend === "Basalt") rows.push(["Vision", String(r.controls?.vision ?? "Engine default (Off)")]);
+  else if (["NInfer", "Infernix", "llama.cpp"].includes(r.backend)) rows.push(["Vision", r.vision ? "On" : "Off"]);
+  if (r.backend === "Infernix") rows.push(["Token embeddings", r.embeddingHost ? "Host RAM" : "GPU / default"]);
   for (const [id, value] of Object.entries(r.controls ?? {})) {
+    if (r.backend === "Basalt" && ["drafter", "draftWindow", "vision"].includes(id)) continue;
     const control = data.capabilities[r.backend].cli?.controls?.find(item => item.id === id);
-    const label = control ? `${control.label} · ${control.flag}` : `${id} · Unavailable`;
+    const inactive = control && !controlActive(control, r);
+    const omitted = control?.type === "choice" && control.omit === value;
+    const label = control ? `${control.label} · ${inactive ? "Inactive" : omitted ? "Flag omitted" : control.flag}` : `${id} · Unavailable`;
     rows.push([label, typeof value === "boolean" ? (value ? "Send flag" : "Omit flag") : String(value)]);
   }
   for (const field of generationFields(r, data.capabilities[r.backend], g, data.piConfigured)) {

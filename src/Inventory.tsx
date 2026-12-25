@@ -200,7 +200,11 @@ export function engineCapabilities(id: string, engine: BackendCapability, model?
   const formats = modelFormats(id, engine);
   const kv = !cli || cli.args.includes("{kv}")
     ? engine.kvTypes.map(type => type.toUpperCase()) : [];
-  const methods = !cli || cli.args.includes("{spec}")
+  const modes = cli?.controls?.find(c => c.id === "drafter");
+  const methods = id === "Basalt" && modes?.type === "choice"
+    ? modes.options.filter(mode => mode !== "off" && model?.canSelectDrafter)
+      .map(mode => mode === "dflash2" ? "DFlash2" : mode.toUpperCase())
+    : !cli || cli.args.includes("{spec}")
     ? engine.specOptions.filter(s => s !== "none").map(s => {
       switch (s) {
         case "mtp": case "mtp4": return "MTP";
@@ -218,8 +222,9 @@ export function engineCapabilities(id: string, engine: BackendCapability, model?
     : null;
   const variable = enginePathKey(id, engine, model) ?? "";
   const image = cli?.docker?.image;
-  const speculation = fast ? "FastMTP" : id === "llama.cpp" && (model?.acceleration === "DFlash2" || model?.draftPresent === false)
-    ? "DFlash2" : methods.length ? methods.join(" · ") : id === "Basalt" ? "Engine default"
+  const speculation = id === "Basalt" ? ["Automatic", "Off", ...methods].join(" · ")
+    : fast ? "FastMTP" : id === "llama.cpp" && (model?.acceleration === "DFlash2" || model?.draftPresent === false)
+    ? "DFlash2" : methods.length ? methods.join(" · ")
     : id === "llama.cpp" && model ? "No draft binding for this file" : "No control exposed";
   return { formats, kv, methods, evidence, variable, image, speculation, reference: engineReference(id, fast) };
 }
@@ -246,7 +251,7 @@ function Capabilities({ id, engine, model, paths, ninfer }: {
         <div><dt>KV cache formats</dt>
           <dd>{kv.length ? kv.map(type => <code key={type}>{type}</code>) : "Not exposed by this definition"}</dd></div>
         {cli?.kvPoolFlag && <div><dt>KV reservation</dt><dd>Dynamic, token count or full pool</dd></div>}
-        {cli?.controls?.map(control => <div key={control.id}>
+        {cli?.controls?.filter(control => id !== "Basalt" || control.id !== "drafter").map(control => <div key={control.id}>
           <dt>{control.label}</dt><dd><code>{control.flag}</code></dd>
         </div>)}
         <div><dt>Speculative decoding</dt><dd>{speculation}</dd></div>

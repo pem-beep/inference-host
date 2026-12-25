@@ -37,6 +37,12 @@ export function speculationSetting(
   runtime: RuntimeSettings, capability?: BackendCapability, model?: ModelInfo,
 ) {
   if (!capability) return "Unknown";
+  if (runtime.backend === "Basalt") {
+    const { drafter, draftWindow } = runtime.controls ?? {};
+    if (drafter === "off") return "Off";
+    const mode = drafter === "mtp" ? "MTP" : drafter === "dflash2" ? "DFlash2" : "Automatic";
+    return typeof draftWindow === "number" ? `${mode} · window ${draftWindow}` : mode;
+  }
   const spec = runtime.spec || capability.defaultSpec;
   if (runtime.backend === "llama.cpp") {
     if (spec === "fastMtp" || model?.acceleration === "FastMTP") return "FastMTP";

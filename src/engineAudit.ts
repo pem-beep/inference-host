@@ -3,7 +3,7 @@
 const references = new Map([
   ["Basalt", {
     source: "Basalt 0.11.0 · CLI help",
-    note: "Basalt chooses the drafter from the pack and GPU layout. KV formats vary by model. On packs with a KV pool, a reservation holds memory at launch. The pool can grow above it. Maximum response applies only to client settings.",
+    note: "Automatic leaves the drafter to Basalt. Manual selection requires a recognized Qwen4-Exp pack with both drafters. KV precision, draft window and vision support depend on the model and GPU layout. Maximum response applies only to client settings.",
   }],
   ["Infernix", {
     source: "Infernix 2026.12.21 · CLI help",
