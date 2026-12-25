@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { activeBackend, initialHidden, visibleData } from "./ManageEngines";
 import { servedModels } from "./clientConfigs";
-import { displayCommand } from "./commandDisplay";
-import { deletePreset, loadBootstrap, previewLaunch, refreshRuntime, savePreset, startRuntime, stopRuntime } from "./api";
+import { deletePreset, loadBootstrap, refreshRuntime, savePreset, startRuntime, stopRuntime } from "./api";
 import { defaultRuntime } from "./runtimeSettings";
 import { useLaunchCheck } from "./useLaunchCheck";
 import { usePresetEditor } from "./usePresetEditor";
@@ -23,7 +22,7 @@ export function useRuntime() {
   const [hidden, setHidden] = useState<string[]>([]);
   const [data, setData] = useState<BootstrapData | null>(null);
   const [status, setStatus] = useState(initialStatus);
-  const [output, setOutput] = useState("");
+  const [output, setOutput] = useState<string | { inspect: Preset }>("");
   const [pendingActions, setPendingActions] = useState(0);
   const [presetBusy, setPresetBusy] = useState(false);
 
@@ -35,7 +34,11 @@ export function useRuntime() {
     setStatus(current);
     restore(visibleData(catalog, preference, activeBackend(current)), current, session);
   });
-  const check = useLaunchCheck(status.phase === "stopped" && draft?.runtime.model ? draft : null);
+  // Inspect shares the launch check, and expires as soon as its draft changes.
+  const inspecting = typeof output !== "string" && output.inspect === draft;
+  const validate = status.phase === "stopped" && draft?.runtime.model;
+  const check = useLaunchCheck(validate || inspecting ? draft : null);
+  const preview = check.error ? `ERROR: ${check.error}` : check.command ?? "Checking launch…";
 
   const runAction = async (action: () => Promise<string>) => {
     try {
@@ -81,13 +84,6 @@ export function useRuntime() {
       () => deletePreset(backend, name),
       `Deleted ${backend} configuration “${name}”.`,
     );
-
-  const inspect = async () => {
-    if (!preset) return;
-    await runAction(async () => {
-      return displayCommand(await previewLaunch(preset));
-    });
-  };
 
   const start = async () => {
     if (!preset || check.pending || check.error) return;
@@ -137,7 +133,11 @@ export function useRuntime() {
       apply(selected);
       setOutput(`Loaded preset: ${selected.name}`);
     },
-    inspect,
+    inspect: () => {
+      if (!draft) return;
+      if (inspecting && check.error) check.retry();
+      setOutput({ inspect: draft });
+    },
     testEndpoint: () => runLifecycleAction(async () =>
       "Endpoint reachable · " + (await servedModels()).join(", ")),
     start,
@@ -147,6 +147,7 @@ export function useRuntime() {
 
   return {
     ...editor,
-    data, setData, reloadSetup, hidden, setHidden, presetBusy, status, logs, output, error, actions,
+    data, setData, reloadSetup, hidden, setHidden, presetBusy, status, logs, error, actions,
+    output: typeof output === "string" ? output : inspecting ? preview : "",
   };
 }
