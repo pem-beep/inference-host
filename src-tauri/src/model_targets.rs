@@ -6,6 +6,7 @@
 //!
 //! * Pi     -> ~/.pi/agent/models.json (+ settings.json default)
 //! * Hermes -> %APPDATA%/hermes/config.yaml (model.default + custom_providers)
+//! * DeepSeek -> cordis.patch.yml (local-llm route)
 //!
 //! Adding a new agent means adding a `Kind` variant with its writer; call
 //! sites iterate `targets()` and stay unchanged.
@@ -25,6 +26,17 @@ fn supports_vision(preset: &Preset) -> bool {
 }
 
 const BASE_URL: &str = "http://127.0.0.1:8080/v1";
+
+fn is_local_endpoint(url: &str) -> bool {
+    matches!(url.trim_end_matches('/'), BASE_URL | "http://localhost:8080/v1")
+}
+
+// A saved context is only meaningful when the engine actually receives it.
+fn client_limits(preset: &Preset) -> Option<(u32, u32)> {
+    let context = preset.runtime.context;
+    (context > 0 && crate::engines::binds_context(&preset.runtime.backend))
+        .then_some((context, context.min(preset.generation.max_tokens)))
+}
 
 #[derive(Clone, Copy)]
 enum Kind {
@@ -61,11 +73,13 @@ pub fn targets(paths: &AppPaths) -> Vec<Target> {
             path: paths.hermes_config.clone(),
             kind: Kind::Hermes,
         },
+        Target {
+            name: "DeepSeek",
+            path: paths.deepseek_config.clone(),
+            kind: Kind::DeepSeek,
+        },
     ];
     targets.retain(|target| !target.path.as_os_str().is_empty());
-    if paths.deepseek_config.is_file() {
-        targets.push(Target { name: "DeepSeek", path: paths.deepseek_config.clone(), kind: Kind::DeepSeek });
-    }
     targets
 }
 
@@ -84,9 +98,7 @@ fn backup_path(path: &Path) -> std::path::PathBuf {
     ))
 }
 
-/// Pi: update providers.llamacpp in models.json and the startup defaults in
-/// settings.json, keeping the other files byte-stable apart from the keys we
-/// own.
+/// Keep an existing local selection when both the generated and legacy provider exist.
 fn write_pi(path: &Path, preset: &Preset) -> Result<(), String> {
     if !path.is_file() {
         return Err(format!("Pi models file not found: {}", path.display()));
@@ -95,16 +107,32 @@ fn write_pi(path: &Path, preset: &Preset) -> Result<(), String> {
         .map_err(|error| format!("Could not read {}: {error}", path.display()))?;
     let mut root: Value = serde_json::from_str(&source)
         .map_err(|error| format!("Invalid Pi models JSON: {error}"))?;
-    let provider = root
-        .pointer_mut("/providers/llamacpp")
-        .and_then(Value::as_object_mut)
-        .ok_or_else(|| "Pi provider providers.llamacpp was not found".to_owned())?;
+    let settings_path = path.with_file_name("settings.json");
+    if !settings_path.is_file() {
+        return Err(format!("Pi settings file not found: {}", settings_path.display()));
+    }
+    let settings_source = fs::read_to_string(&settings_path)
+        .map_err(|error| format!("Could not read {}: {error}", settings_path.display()))?;
+    let mut settings_root: Value = serde_json::from_str(&settings_source)
+        .map_err(|error| format!("Invalid Pi settings JSON: {error}"))?;
+    let settings = settings_root
+        .as_object_mut()
+        .ok_or_else(|| "Pi settings root is not an object".to_owned())?;
+
+    let mut candidates = ["inference-host", "llamacpp"];
+    if settings.get("defaultProvider").and_then(Value::as_str) == Some("llamacpp") {
+        candidates.reverse();
+    }
+    let key = candidates.into_iter().find(|key| {
+        root["providers"][*key]["baseUrl"].as_str().is_some_and(is_local_endpoint)
+    }).ok_or("Pi needs an inference-host or llamacpp provider at the local endpoint")?;
+    let provider = root["providers"][key].as_object_mut().ok_or("Invalid Pi provider")?;
 
     let compat = provider.entry("compat").or_insert_with(|| json!({}));
     let compat = compat
         .as_object_mut()
         .ok_or_else(|| "Pi provider compat is not an object".to_owned())?;
-    compat.insert("supportsUsageInStreaming".into(), true.into());
+    compat.entry("supportsUsageInStreaming").or_insert(true.into());
 
     let models = provider.entry("models").or_insert_with(|| json!([]))
         .as_array_mut().ok_or("Pi provider models is not an array")?;
@@ -126,8 +154,10 @@ fn write_pi(path: &Path, preset: &Preset) -> Result<(), String> {
     }
     model.insert("id".into(), preset.runtime.model_id.clone().into());
     model.insert("name".into(), name.into());
-    model.insert("contextWindow".into(), preset.runtime.context.into());
-    model.insert("maxTokens".into(), preset.generation.max_tokens.into());
+    if let Some((context, output)) = client_limits(preset) {
+        model.insert("contextWindow".into(), context.into());
+        model.insert("maxTokens".into(), output.into());
+    }
     let input = if supports_vision(preset) && preset.runtime.vision {
         json!(["text", "image"])
     } else {
@@ -143,21 +173,7 @@ fn write_pi(path: &Path, preset: &Preset) -> Result<(), String> {
     let output = serde_json::to_string_pretty(&root)
         .map_err(|error| format!("Could not serialize Pi config: {error}"))?;
 
-    let settings_path = path.with_file_name("settings.json");
-    if !settings_path.is_file() {
-        return Err(format!(
-            "Pi settings file not found: {}",
-            settings_path.display()
-        ));
-    }
-    let settings_source = fs::read_to_string(&settings_path)
-        .map_err(|error| format!("Could not read {}: {error}", settings_path.display()))?;
-    let mut settings_root: Value = serde_json::from_str(&settings_source)
-        .map_err(|error| format!("Invalid Pi settings JSON: {error}"))?;
-    let settings = settings_root
-        .as_object_mut()
-        .ok_or_else(|| "Pi settings root is not an object".to_owned())?;
-    settings.insert("defaultProvider".into(), "llamacpp".into());
+    settings.insert("defaultProvider".into(), key.into());
     settings.insert(
         "defaultModel".into(),
         preset.runtime.model_id.clone().into(),
@@ -192,9 +208,18 @@ fn write_hermes(path: &Path, preset: &Preset) -> Result<(), String> {
         .get_mut("model")
         .and_then(serde_yaml_ng::Value::as_mapping_mut)
         .ok_or_else(|| "Hermes config model section is not a mapping".to_owned())?;
+    let local = match model.get("base_url") {
+        Some(url) => url.as_str().is_some_and(is_local_endpoint),
+        None => model.get("provider").is_none_or(|name| name.as_str() == Some("custom")),
+    };
+    if !local {
+        return Err("Hermes model is configured for a different endpoint".into());
+    }
     model.insert("default".into(), preset.runtime.model_id.clone().into());
     model.insert("base_url".into(), BASE_URL.into());
-    model.insert("max_tokens".into(), preset.generation.max_tokens.into());
+    if let Some((_, output)) = client_limits(preset) {
+        model.insert("max_tokens".into(), output.into());
+    }
 
     let providers = root
         .entry("custom_providers".into())
@@ -202,7 +227,7 @@ fn write_hermes(path: &Path, preset: &Preset) -> Result<(), String> {
         .as_sequence_mut()
         .ok_or_else(|| "Hermes config custom_providers is not a sequence".to_owned())?;
     let index = providers.iter().position(|entry| {
-        entry.get("base_url").and_then(serde_yaml_ng::Value::as_str) == Some(BASE_URL)
+        entry.get("base_url").and_then(serde_yaml_ng::Value::as_str).is_some_and(is_local_endpoint)
     });
     let index = match index {
         Some(index) => index,
@@ -215,12 +240,9 @@ fn write_hermes(path: &Path, preset: &Preset) -> Result<(), String> {
         .get_mut(index)
         .and_then(serde_yaml_ng::Value::as_mapping_mut)
         .ok_or_else(|| "Hermes custom provider entry is not a mapping".to_owned())?;
-    entry.insert("name".into(), "Local (127.0.0.1:8080)".into());
+    entry.entry("name".into()).or_insert("Local (127.0.0.1:8080)".into());
     entry.insert("base_url".into(), BASE_URL.into());
-    entry.insert(
-        "key_env".into(),
-        "HERMES_CUSTOM_127_0_0_1_8080_API_KEY".into(),
-    );
+    entry.entry("key_env".into()).or_insert("HERMES_CUSTOM_127_0_0_1_8080_API_KEY".into());
     entry.insert("model".into(), preset.runtime.model_id.clone().into());
     entry.insert("api_mode".into(), "chat_completions".into());
     entry.insert(
@@ -239,6 +261,9 @@ fn write_hermes(path: &Path, preset: &Preset) -> Result<(), String> {
 /// Update the configured local DeepSeek route without selecting it over a different provider.
 fn write_deepseek(path: &Path, preset: &Preset) -> Result<(), String> {
     use serde_yaml_ng::Value as Y;
+    if !path.is_file() {
+        return Err(format!("DeepSeek config file not found: {}", path.display()));
+    }
     let source = fs::read_to_string(path).map_err(|e| format!("Could not read {}: {e}", path.display()))?;
     let mut root: Y = serde_yaml_ng::from_str(&source).map_err(|e| format!("Invalid DeepSeek config YAML: {e}"))?;
     let rows = root.as_sequence_mut().ok_or("DeepSeek config root is not a sequence")?;
@@ -246,13 +271,22 @@ fn write_deepseek(path: &Path, preset: &Preset) -> Result<(), String> {
         .ok_or("DeepSeek llm-pi-ai configuration not found")?;
     let local = row.get_mut("config").and_then(|c| c.get_mut("providers")).and_then(|p| p.get_mut("local-llm"))
         .and_then(Y::as_mapping_mut).ok_or("DeepSeek local-llm provider not found")?;
+    if !local.get("baseURL").and_then(Y::as_str).is_some_and(is_local_endpoint) {
+        return Err("DeepSeek local-llm needs the local endpoint".into());
+    }
     let models = local.get_mut("models").and_then(Y::as_sequence_mut).ok_or("DeepSeek local-llm models not found")?;
     let model = models.first_mut().and_then(Y::as_mapping_mut).ok_or("DeepSeek local model not found")?;
     let previous_id = model.get("id").and_then(Y::as_str).unwrap_or("").to_owned();
     model.insert("id".into(), preset.runtime.model_id.clone().into());
     model.insert("name".into(), format!("{}: {}", preset.runtime.backend, preset.runtime.model).into());
-    model.insert("contextWindow".into(), preset.runtime.context.into());
-    model.insert("maxTokens".into(), preset.generation.max_tokens.into());
+    if let Some((context, output)) = client_limits(preset) {
+        model.insert("contextWindow".into(), context.into());
+        model.insert("maxTokens".into(), output.into());
+    } else if previous_id != preset.runtime.model_id {
+        // This entry is reused for each model. Don't carry over another model's limits.
+        model.remove("contextWindow");
+        model.remove("maxTokens");
+    }
     let vision = preset.runtime.vision && supports_vision(preset);
     model.insert("input".into(), Y::Sequence(if vision { vec!["text".into(), "image".into()] } else { vec!["text".into()] }));
     if let Some(default) = rows.iter_mut().find(|r| r.get("id").and_then(Y::as_str) == Some("agent-default-model"))
@@ -307,6 +341,47 @@ mod tests {
     }
 
     #[test]
+    fn configured_missing_deepseek_is_reported_without_creating_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = AppPaths {
+            servers: Default::default(),
+            ninfer: Default::default(),
+            model_dir: PathBuf::new(),
+            data_dir: PathBuf::new(),
+            llama_server: PathBuf::new(),
+            fast_mtp_server: PathBuf::new(),
+            infernix_server: PathBuf::new(),
+            strata_dir: PathBuf::new(),
+            pi_models: PathBuf::new(),
+            hermes_config: PathBuf::new(),
+            deepseek_config: dir.path().join("cordis.patch.yml"),
+            runtime_state: PathBuf::new(),
+        };
+        let configured = targets(&paths);
+        assert_eq!(configured.len(), 1);
+        assert_eq!(configured[0].name, "DeepSeek");
+        assert!(configured[0].write(&preset("new")).unwrap_err().contains("not found"));
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn yaml_writers_skip_other_endpoints_without_backups() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.yaml");
+        for (kind, source) in [
+            (Kind::Hermes, "model: {provider: remote, default: old}"),
+            (Kind::Hermes, "model: {provider: custom, base_url: 'https://example.org/v1'}"),
+            (Kind::DeepSeek, "- id: llm-pi-ai\n  config:\n    providers:\n      local-llm:\n        baseURL: https://example.org/v1\n        models: [{id: old}]"),
+        ] {
+            fs::write(&path, source).unwrap();
+            let target = Target { name: "test", path: path.clone(), kind };
+            assert!(target.write(&preset("new")).is_err());
+            assert_eq!(fs::read_to_string(&path).unwrap(), source);
+            assert!(!backup_path(&path).exists());
+        }
+    }
+
+    #[test]
     fn deepseek_updates_local_model_and_preserves_other_settings() {
         let dir = std::env::temp_dir().join(format!("inference-host-deepseek-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
@@ -322,6 +397,14 @@ mod tests {
         assert_eq!(result[1]["config"]["model"].as_str(), Some("new-model"));
         assert_eq!(result[0]["config"]["providers"]["other"]["baseURL"].as_str(), Some("https://example.com"));
         assert_eq!(fs::read_to_string(dir.join("cordis.patch.yml.bak")).unwrap(), source);
+        let mut unbound = preset("other");
+        unbound.runtime.backend = "UnboundCustom".into();
+        write_deepseek(&path, &unbound).unwrap();
+        let result: serde_yaml_ng::Value = serde_yaml_ng::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let model = &result[0]["config"]["providers"]["local-llm"]["models"][0];
+        assert_eq!(model["id"].as_str(), Some("other"));
+        assert!(model.get("contextWindow").is_none());
+        assert!(model.get("maxTokens").is_none());
         fs::remove_dir_all(dir).unwrap();
     }
 
@@ -332,7 +415,7 @@ mod tests {
         let path = dir.join("models.json");
         std::fs::write(
             &path,
-            r#"{"providers":{"llamacpp":{"models":[{"id":"previous","input":["text","image"]}]}}}"#,
+            r#"{"providers":{"llamacpp":{"baseUrl":"http://localhost:8080/v1/","models":[{"id":"previous","input":["text","image"]}]}}}"#,
         )
         .unwrap();
         std::fs::write(dir.join("settings.json"), "{}").unwrap();
@@ -364,11 +447,74 @@ mod tests {
     }
 
     #[test]
+    fn pi_generated_provider_caps_output_and_leaves_remote_provider_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("models.json");
+        let settings = dir.path().join("settings.json");
+        let remote = json!({"baseUrl":"https://example.org/v1", "models":[]});
+        let data = json!({"providers":{
+            "llamacpp":remote,
+            "inference-host":{"baseUrl":BASE_URL,"api":"openai-completions","apiKey":"local",
+                              "models":[{"id":"test","name":"Inference Host"}]}
+        }});
+        fs::write(&path, data.to_string()).unwrap();
+        fs::write(&settings, r#"{"defaultProvider":"llamacpp"}"#).unwrap();
+        let mut active = preset("test");
+        active.runtime.context = 4096;
+        write_pi(&path, &active).unwrap();
+        let result: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let defaults: Value = serde_json::from_slice(&fs::read(settings).unwrap()).unwrap();
+        assert_eq!(defaults["defaultProvider"], "inference-host");
+        assert_eq!(result["providers"]["llamacpp"], remote);
+        let model = &result["providers"]["inference-host"]["models"][0];
+        assert_eq!(model["contextWindow"], 4096);
+        assert_eq!(model["maxTokens"], 4096);
+    }
+
+    #[test]
+    fn pi_prefers_active_local_provider_and_omits_unbound_context() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("models.json");
+        let local = json!({"baseUrl":BASE_URL, "models":[]});
+        let data = json!({"providers":{"llamacpp":local,"inference-host":local}});
+        fs::write(&path, data.to_string()).unwrap();
+        fs::write(dir.path().join("settings.json"), r#"{"defaultProvider":"llamacpp"}"#).unwrap();
+        let mut active = preset("other");
+        active.runtime.backend = "UnboundCustom".into();
+        write_pi(&path, &active).unwrap();
+        let result: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(result["providers"]["inference-host"], local);
+        let model = &result["providers"]["llamacpp"]["models"][0];
+        assert_eq!(model["id"], "other");
+        assert!(model.get("contextWindow").is_none());
+        assert!(model.get("maxTokens").is_none());
+    }
+
+    #[test]
+    fn pi_does_not_modify_mismatched_or_unverified_providers() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("models.json");
+        let settings = dir.path().join("settings.json");
+        let data = json!({"providers":{
+            "inference-host":{"baseUrl":"http://127.0.0.1:8081/v1"},
+            "llamacpp":{"models":[]},
+            "other":{"baseUrl":BASE_URL}
+        }}).to_string();
+        fs::write(&path, &data).unwrap();
+        fs::write(&settings, "{}").unwrap();
+        assert!(write_pi(&path, &preset("new")).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), data);
+        assert_eq!(fs::read_to_string(&settings).unwrap(), "{}");
+        assert!(!backup_path(&path).exists());
+        assert!(!backup_path(&settings).exists());
+    }
+
+    #[test]
     fn pi_upsert_preserves_other_entries_and_resets_stale_vision() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("models.json");
         let original = json!({"id":"keep","input":["text","image"],"custom":42});
-        let data = json!({"providers":{"llamacpp":{"models":[original,{"id":"plain","input":["text","image"],"custom":123}]}}});
+        let data = json!({"providers":{"llamacpp":{"baseUrl":BASE_URL,"models":[original,{"id":"plain","input":["text","image"],"custom":123}]}}});
         fs::write(&path, data.to_string()).unwrap();
         fs::write(dir.path().join("settings.json"), "{}").unwrap();
         for id in ["plain", "new", "plain"] {
@@ -394,7 +540,7 @@ mod tests {
         let models_path = dir.join("models.json");
         std::fs::write(
             &models_path,
-            r#"{"providers":{"llamacpp":{"compat":{"supportsUsageInStreaming":false},"models":[]}}}"#,
+            r#"{"providers":{"llamacpp":{"baseUrl":"http://127.0.0.1:8080/v1","compat":{"supportsUsageInStreaming":false},"models":[]}}}"#,
         )
         .unwrap();
         std::fs::write(
@@ -413,7 +559,7 @@ mod tests {
         );
         assert_eq!(
             models.pointer("/providers/llamacpp/compat/supportsUsageInStreaming"),
-            Some(&Value::Bool(true))
+            Some(&Value::Bool(false))
         );
         let settings: Value =
             serde_json::from_str(&std::fs::read_to_string(dir.join("settings.json")).unwrap())
