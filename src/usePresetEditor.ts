@@ -9,7 +9,7 @@ import type { BootstrapData, GenerationSettings, Preset, RuntimeSettings, Runtim
 
 // Own the editable values separately from the active server's settings.
 export function usePresetEditor(data: BootstrapData | null, launchId: RuntimeStatus["launchId"]) {
-  const [tab, setTab] = useState<Tab>("control");
+  const [tab, setTab] = useState<Tab>("runtime");
   const [runtime, setRuntime] = useState<RuntimeSettings | null>(null);
   const [generation, setGeneration] =
     useState<GenerationSettings>(generationDefaults);

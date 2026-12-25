@@ -1,4 +1,4 @@
-// Reviewed references only. Never execute a user-supplied CLI to populate this panel.
+// Reviewed references only. Never execute a user-supplied CLI to populate the engine list.
 // See docs/COMPATIBILITY.md for sources and how to refresh these notes.
 const references = new Map([
   ["Basalt", {

@@ -1,6 +1,6 @@
 /**
  * Structured stats parsed from the engine's runtime log lines (the same lines
- * the Control console shows). NInfer logs look like:
+ * the Runtime console shows). NInfer logs look like:
  *
  *   ... INFO  throughput | 5.0s | prefill 296.6 tok/s (1,483 tok) | decode 67.6 tok/s (338 tok) | running 1 (decode-ready 1) | batch 1.00 | host 2.7% (137 ms)
  *   ... INFO  req#28 started | openai-chat stream | 77 messages | max output 16,384 | thinking xhigh | tools 17
@@ -44,7 +44,7 @@ export type ReqDoneEvent = Extract<StatEvent, { kind: "req-done" }>;
 /** Periodic throughput lines — the noisy ones filterable out of the console. */
 const STAT_LINE = /\bthroughput \||\[server\]\s+live\s*\|/;
 
-/** Log lines shown in the Control console given the stats toggle. */
+/** Log lines shown in the Runtime console given the stats toggle. */
 export function visibleLogLines(logs: string[], showStats: boolean): string[] {
   return showStats ? logs : logs.filter((line) => !STAT_LINE.test(line));
 }

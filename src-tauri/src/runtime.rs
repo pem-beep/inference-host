@@ -120,7 +120,7 @@ impl RuntimeSupervisor {
                     "starting" | "ready" | "stopping"
                 )
             {
-                return Err("A runtime is already active in this control panel.".into());
+                return Err("A runtime is already active in Inference Host.".into());
             }
             inner.generation = inner.generation.wrapping_add(1);
             inner.logs.clear();

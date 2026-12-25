@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { openEditor, type EditorSession } from "./api";
-import { listenToRuntime, loadPanel } from "./bootstrap";
+import { listenToRuntime, loadHostState } from "./bootstrap";
 import type { BootstrapData, RuntimeStatus } from "./types";
 
 type OnOpen = (data: BootstrapData, status: RuntimeStatus, session: EditorSession | null) => void;
@@ -50,12 +50,12 @@ export function useRuntimeEvents(onStatus: (value: RuntimeStatus) => void, onOpe
           unlisten();
           return;
         }
-        const [panel, session] = await Promise.all([loadPanel(), openEditor()]);
+        const [host, session] = await Promise.all([loadHostState(), openEditor()]);
         if (disposed) return;
-        const currentStatus = liveStatus ?? panel.data.status;
-        initialize(panel.data, currentStatus, session);
-        muted.current = panel.data.noLogs;
-        logsRef.current = muted.current ? [] : panel.logs.slice(-LOG_LIMIT);
+        const currentStatus = liveStatus ?? host.data.status;
+        initialize(host.data, currentStatus, session);
+        muted.current = host.data.noLogs;
+        logsRef.current = muted.current ? [] : host.logs.slice(-LOG_LIMIT);
         setLogs(logsRef.current.slice());
       } catch (reason) {
         if (!disposed) {

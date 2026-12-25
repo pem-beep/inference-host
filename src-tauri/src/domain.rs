@@ -103,7 +103,7 @@ pub struct RuntimeStatus {
     pub model: Option<String>,
     pub message: String,
     pub preset: Option<Preset>,
-    /// When this panel last brought the runtime to "ready" (ISO-8601 UTC).
+    /// When the host last brought the runtime to "ready" (ISO-8601 UTC).
     /// Requests served before this time cannot be attributed to this preset.
     pub started_at: Option<String>,
 }

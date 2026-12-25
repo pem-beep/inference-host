@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { defaultRuntime, needsSetup } from "./runtimeSettings";
 import { Setup } from "./Setup";
-import { ControlTab } from "./ControlTab";
+import { RuntimeTab } from "./RuntimeTab";
 import { TabBar } from "./TabBar";
 import { tabs } from "./tabs";
 import { TabViews } from "./TabViews";
@@ -88,7 +88,7 @@ export default function App() {
           await controller.reloadSetup(backend);
           setDockerNames(null);
           setSetup(false);
-          setTab("control");
+          setTab("runtime");
         }}
       />}
       <header className="masthead">
@@ -96,7 +96,7 @@ export default function App() {
         <TabBar tab={tab} disabled={storageBusy} onTabChange={setTab} />
         <Endpoint />
       </header>
-      {tab !== "control" && (
+      {tab !== "runtime" && (
         <div className="page-header panel">
           {contours}
           <h2><Glyph name={tab} size={23} />{tabs[tab]}</h2>
@@ -112,8 +112,8 @@ export default function App() {
           </div>}
         </div>
       )}
-      {tab === "control" && (
-        <ControlTab
+      {tab === "runtime" && (
+        <RuntimeTab
           controller={controller}
           onSetup={canConfigure ? () => setSetup(true) : undefined}
           data={data}
@@ -131,7 +131,7 @@ export default function App() {
         logs={logs}
         onSelect={(backend, file) => {
           if (tab === "engines" && runtime.backend === backend && runtime.model === file) {
-            setTab("control");
+            setTab("runtime");
             return;
           }
           const model = data.models[backend].find((item) => item.file === file);
@@ -139,7 +139,7 @@ export default function App() {
           if (runtime.backend === backend) selected.controls = runtime.controls;
           controller.setRuntime(selected);
           controller.setPresetName("");
-          setTab("control");
+          setTab("runtime");
         }}
         onDockerInventory={setDockerNames}
         onDockerBusy={setStorageBusy}

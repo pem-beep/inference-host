@@ -16,7 +16,7 @@ const phaseLabel: Record<RuntimeStatus["phase"], string> = {
   failed: "Failed",
 };
 
-export function ControlPanel({
+export function RuntimePanel({
   onSetup,
   ninferConfigured,
   capabilities,
