@@ -77,23 +77,46 @@ pub fn configure_native(command: &mut Command) {
 mod linux {
     use super::NativeProcess;
     use rustix::process::{Pid, Signal, kill_process_group};
-    use std::fs;
+    use std::{fs, time::Duration};
 
     // /proc/<pid>/stat puts the executable name in parentheses. It can contain
     // spaces and ')' characters. Fields 5 and 22 are pgrp and starttime.
+    fn member_start(pid: u32, group: u32) -> Option<u64> {
+        let stat = fs::read(format!("/proc/{pid}/stat")).ok()?;
+        let text = String::from_utf8_lossy(&stat);
+        let mut fields = text.rsplit_once(") ")?.1.split_ascii_whitespace();
+        if matches!(fields.next()?, "Z" | "X") || fields.nth(1)?.parse::<u32>().ok()? != group {
+            return None;
+        }
+        fields.nth(16)?.parse().ok()
+    }
+
     pub(super) fn identity(pid: u32) -> Option<String> {
         if pid <= 1 || pid > i32::MAX as u32 {
             return None;
         }
-        let stat = fs::read(format!("/proc/{pid}/stat")).ok()?;
-        let text = String::from_utf8_lossy(&stat);
-        let mut fields = text.rsplit_once(") ")?.1.split_ascii_whitespace();
-        if matches!(fields.next()?, "Z" | "X") || fields.nth(1)?.parse::<u32>().ok()? != pid {
-            return None;
-        }
-        let started = fields.nth(16)?.parse::<u64>().ok()?;
+        let started = member_start(pid, pid)?;
         let boot = fs::read_to_string("/proc/sys/kernel/random/boot_id").ok()?;
         Some(format!("{}:{started}", boot.trim()))
+    }
+
+    // A launcher may exit before its GPU workers. Remember which live processes
+    // belong to the verified group so we never escalate on a group number alone.
+    async fn members(group: u32) -> Result<Vec<(u32, u64)>, String> {
+        tokio::task::spawn_blocking(move || {
+            let mut live = Vec::new();
+            for entry in fs::read_dir("/proc").map_err(|e| e.to_string())? {
+                let name = entry.map_err(|e| e.to_string())?.file_name();
+                if let Ok(pid) = name.to_string_lossy().parse()
+                    && let Some(start) = member_start(pid, group)
+                {
+                    live.push((pid, start));
+                }
+            }
+            Ok(live)
+        })
+        .await
+        .map_err(|e| e.to_string())?
     }
 
     impl NativeProcess {
@@ -102,20 +125,40 @@ mod linux {
         }
 
         pub async fn stop(&self) -> Result<(), String> {
+            let known = members(self.pid).await?;
             if !self.matches().await {
                 return Err(
                     "Server identity changed. Refusing to stop an unrelated process.".into(),
                 );
             }
             let group = Pid::from_raw(self.pid as i32).ok_or("Invalid process group")?;
-            kill_process_group(group, Signal::TERM).map_err(|e| e.to_string())?;
-            for _ in 0..30 {
-                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-                if !self.matches().await {
-                    return Ok(());
+            // The leader may already have been reaped during the grace period.
+            let alive = || {
+                known
+                    .iter()
+                    .any(|&(pid, start)| member_start(pid, self.pid) == Some(start))
+            };
+            for (signal, polls) in [(Signal::TERM, 30), (Signal::KILL, 10)] {
+                if !alive() {
+                    break;
+                }
+                match kill_process_group(group, signal) {
+                    Ok(()) => {}
+                    Err(rustix::io::Errno::SRCH) => break,
+                    Err(e) => return Err(e.to_string()),
+                }
+                for _ in 0..polls {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                    if !alive() {
+                        break;
+                    }
                 }
             }
-            kill_process_group(group, Signal::KILL).map_err(|e| e.to_string())
+            if members(self.pid).await?.is_empty() {
+                Ok(())
+            } else {
+                Err("Server workers remain in the group. Check them before restarting.".into())
+            }
         }
     }
 }
@@ -181,6 +224,16 @@ mod tests {
 
     #[test]
     fn reconnect_verifies_identity_and_stop_reaches_workers() {
+        stop_group("sleep 30 & echo $!; wait");
+    }
+
+    #[test]
+    fn stop_reaches_worker_that_ignores_term_after_launcher_exits() {
+        // The worker announces its PID only after installing SIG_IGN.
+        stop_group(r#"sh -c 'trap "" TERM; echo $$; exec sleep 30' & wait"#);
+    }
+
+    fn stop_group(script: &str) {
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -189,7 +242,7 @@ mod tests {
             let mut command = Command::new("/bin/sh");
             configure_native(&mut command);
             let mut child = command
-                .args(["-c", "sleep 30 & echo $!; wait"])
+                .args(["-c", script])
                 .stdout(Stdio::piped())
                 .kill_on_drop(true)
                 .spawn()
