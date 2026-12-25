@@ -10,18 +10,50 @@ use super::{
     RuntimeSupervisor, now_iso,
     ownership::{SavedOwner, SavedRuntime, read_saved, remove_saved},
 };
-use crate::{domain::RuntimeStatus, settings::AppPaths};
+use crate::{
+    domain::{Preset, RuntimeStatus},
+    settings::AppPaths,
+};
 
 impl RuntimeSupervisor {
     pub async fn refresh(&self, paths: &AppPaths, app: AppHandle) -> Result<RuntimeStatus, String> {
+        self.refresh_inner(paths, app, false).await
+    }
+
+    pub async fn reconnect(&self, paths: &AppPaths, app: AppHandle) -> Result<RuntimeStatus, String> {
+        self.refresh_inner(paths, app, true).await
+    }
+
+    async fn refresh_inner(
+        &self,
+        paths: &AppPaths,
+        app: AppHandle,
+        retry: bool,
+    ) -> Result<RuntimeStatus, String> {
         let _refresh = self.refresh_gate.lock().await;
-        {
+        let pending = {
             let inner = self.inner.lock().await;
-            if inner.owned.is_some()
+            if retry && inner.retry_readiness
+                && let (Some(owner), Some(preset)) = (&inner.owned, &inner.status.preset)
+            {
+                Some((inner.generation, owner.clone(), preset.clone()))
+            } else if inner.owned.is_some()
                 || matches!(inner.status.phase.as_str(), "starting" | "stopping")
             {
                 return Ok(inner.status.clone());
+            } else {
+                None
             }
+        };
+        if let Some((generation, owner, preset)) = pending {
+            if owner.is_running().await != Some(true) {
+                return Err("Could not verify the running server. Try Reconnect again.".into());
+            }
+            if self.inner.lock().await.resume_readiness(generation) {
+                self.emit_status(&app).await;
+                self.watch_readiness(generation, app, paths.clone(), preset);
+            }
+            return Ok(self.status().await);
         }
 
         if let Some(saved) = read_saved(&paths.runtime_state)? {
@@ -57,19 +89,7 @@ impl RuntimeSupervisor {
                     paths.runtime_state.clone(),
                 );
                 if !ready {
-                    let supervisor = self.clone();
-                    let paths = paths.clone();
-                    tokio::spawn(async move {
-                        let _ = supervisor
-                            .finish_start(
-                                generation,
-                                &app,
-                                &paths,
-                                &saved.preset,
-                                super::StartKind::Reconnected,
-                            )
-                            .await;
-                    });
+                    self.watch_readiness(generation, app, paths.clone(), saved.preset);
                 }
                 return Ok(self.status().await);
             }
@@ -108,6 +128,15 @@ impl RuntimeSupervisor {
         }
         self.emit_status(&app).await;
         Ok(self.status().await)
+    }
+
+    fn watch_readiness(&self, generation: u64, app: AppHandle, paths: AppPaths, preset: Preset) {
+        let supervisor = self.clone();
+        tokio::spawn(async move {
+            let _ = supervisor
+                .finish_start(generation, &app, &paths, &preset, super::StartKind::Reconnected)
+                .await;
+        });
     }
 
     // New Docker containers and restored owners have no native Child to wait on.
