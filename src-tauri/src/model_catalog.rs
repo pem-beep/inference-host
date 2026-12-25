@@ -1,12 +1,80 @@
 use std::{collections::BTreeMap, fs, path::Path};
 
-use crate::domain::{INFERNIX, LLAMA_CPP, ModelInfo, NINFER, STRATA};
+use crate::domain::{BASALT, INFERNIX, LLAMA_CPP, ModelInfo, NINFER, RuntimeSettings, STRATA};
 
 pub mod profiles;
 
-// Basalt v2/v3 uses a 64 KiB section directory. Read only that directory,
-// never the weights. A section indicates availability, not a runtime choice.
-fn basalt_drafters(path: &Path) -> Option<String> {
+// gguf_kv can contain megabytes of tokenizer data. Read only a bounded JSON
+// prefix and recognize general.architecture at its actual nesting level.
+fn basalt_arch(file: &mut fs::File, offset: u64, size: u64) -> Option<String> {
+    use serde::de::{DeserializeSeed, Deserializer, IgnoredAny, MapAccess, Visitor};
+    use std::io::{Read, Seek, SeekFrom};
+
+    struct Find<'a>(&'static str, &'a mut Option<String>);
+    impl<'de> DeserializeSeed<'de> for Find<'_> {
+        type Value = ();
+        fn deserialize<D: Deserializer<'de>>(self, de: D) -> Result<(), D::Error> {
+            de.deserialize_map(self)
+        }
+    }
+    impl<'de> Visitor<'de> for Find<'_> {
+        type Value = ();
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("Basalt metadata object")
+        }
+        fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<(), M::Error> {
+            while let Some(key) = map.next_key::<String>()? {
+                if key != self.0 {
+                    map.next_value::<IgnoredAny>()?;
+                } else if key == "gguf_kv" {
+                    map.next_value_seed(Find("general.architecture", self.1))?;
+                } else {
+                    *self.1 = Some(map.next_value()?);
+                }
+            }
+            Ok(())
+        }
+    }
+
+    const LIMIT: u64 = 64 * 1024;
+    file.seek(SeekFrom::Start(offset)).ok()?;
+    let mut bytes = vec![0; size.min(LIMIT) as usize];
+    file.read_exact(&mut bytes).ok()?;
+    let mut arch = None;
+    let mut de = serde_json::Deserializer::from_slice(&bytes);
+    let result = Find("gguf_kv", &mut arch).deserialize(&mut de).and_then(|_| de.end());
+    // Only our read limit can justify an incomplete object after a complete field.
+    if result.is_err_and(|error| size <= LIMIT || !error.is_eof()) {
+        return None;
+    }
+    arch.filter(|name| !name.is_empty() && name.len() <= 64)
+}
+
+#[derive(Default)]
+struct BasaltPack {
+    arch: Option<String>,
+    dflash: bool,
+    mtp: bool,
+}
+
+impl BasaltPack {
+    fn can_select_drafter(&self) -> bool {
+        self.arch.as_deref() == Some("qwen4exp") && self.dflash && self.mtp
+    }
+
+    fn acceleration(&self) -> Option<String> {
+        match (self.dflash, self.mtp) {
+            (true, true) => Some("DFlash2 + MTP".into()),
+            (true, false) => Some("DFlash2".into()),
+            (false, true) => Some("MTP".into()),
+            _ => None,
+        }
+    }
+}
+
+// Basalt v2/v3 uses a 64 KiB section directory. Only read metadata in the
+// selected part. A draft section indicates availability, not a runtime choice.
+fn basalt_pack(path: &Path) -> Option<BasaltPack> {
     use std::io::Read;
     let mut file = fs::File::open(path).ok()?;
     let mut header = [0u8; 64];
@@ -19,7 +87,8 @@ fn basalt_drafters(path: &Path) -> Option<String> {
     let len = file.metadata().ok()?.len();
     let mut table = vec![0; count as usize * 128];
     file.read_exact(&mut table).ok()?;
-    let (mut dflash, mut mtp) = (false, false);
+    let mut pack = BasaltPack::default();
+    let mut meta = None;
     for entry in table.chunks_exact(128) {
         let offset = u64::from_le_bytes(entry[64..72].try_into().ok()?);
         let size = u64::from_le_bytes(entry[72..80].try_into().ok()?);
@@ -27,17 +96,26 @@ fn basalt_drafters(path: &Path) -> Option<String> {
             continue;
         }
         match entry[..64].split(|b| *b == 0).next()? {
-            b"dflash2" => dflash = true,
-            b"mtp/dense" => mtp = true,
+            b"dflash2" => pack.dflash = true,
+            b"mtp/dense" => pack.mtp = true,
+            b"meta" => meta = Some((offset, size)),
             _ => {}
         }
     }
-    match (dflash, mtp) {
-        (true, true) => Some("DFlash2 + MTP".into()),
-        (true, false) => Some("DFlash2".into()),
-        (false, true) => Some("MTP".into()),
-        _ => None,
+    pack.arch = meta.and_then(|(offset, size)| basalt_arch(&mut file, offset, size));
+    Some(pack)
+}
+
+pub fn validate_basalt_drafter(runtime: &RuntimeSettings, model: &Path) -> Result<(), String> {
+    if runtime.backend != BASALT
+        || !matches!(runtime.controls.get("drafter").and_then(|v| v.as_str()), Some("dflash2" | "mtp"))
+    {
+        return Ok(());
     }
+    if !basalt_pack(model).is_some_and(|p| p.can_select_drafter()) {
+        return Err("Choosing a Basalt drafter requires a Qwen4-Exp pack with both DFlash2 and MTP. Choose Automatic or Off.".into());
+    }
+    Ok(())
 }
 
 /// Native servers can open sibling shards. Discovery offers the first shard
@@ -160,13 +238,15 @@ fn discover_with(model_dir: &Path, profiles: &profiles::Profiles) -> Result<BTre
             {
                 continue;
             }
+            let pack = if id == BASALT { basalt_pack(&path) } else { None };
             models.push(ModelInfo {
                 size_bytes: path.metadata().ok().map(|m| m.len()),
                 file: file.clone(),
                 id: stem.to_owned(),
                 label: file.clone(),
                 backend: id.clone(),
-                acceleration: if id == crate::domain::BASALT { basalt_drafters(&path) } else { None },
+                acceleration: pack.as_ref().and_then(BasaltPack::acceleration),
+                can_select_drafter: pack.as_ref().map(BasaltPack::can_select_drafter),
                 draft_present: None,
                 projector_present: None,
                 runtime_defaults: None,
@@ -203,6 +283,7 @@ fn profile_model(dir: &Path, profile: &profiles::Profile) -> Option<ModelInfo> {
             if fast { format!("{} [FastMTP]", profile.file) } else { profile.file.clone() }
         }),
         backend: LLAMA_CPP.into(),
+        can_select_drafter: None,
         draft_present,
         projector_present,
         acceleration: if fast { Some("FastMTP".into()) } else { dflash2.then(|| "DFlash2".into()) },
@@ -350,11 +431,13 @@ mod tests {
             bytes[base+72] = 1;
         }
         fs::write(&path, &bytes).unwrap();
-        assert_eq!(basalt_drafters(&path).as_deref(), Some("DFlash2 + MTP"));
+        let pack = basalt_pack(&path).unwrap();
+        assert_eq!(pack.acceleration().as_deref(), Some("DFlash2 + MTP"));
+        assert_eq!(pack.arch, None);
         fs::write(&path, &bytes[..65537]).unwrap();
-        assert_eq!(basalt_drafters(&path).as_deref(), Some("MTP"));
+        assert_eq!(basalt_pack(&path).unwrap().acceleration().as_deref(), Some("MTP"));
         fs::write(&path, &bytes[..80]).unwrap();
-        assert_eq!(basalt_drafters(&path), None);
+        assert!(basalt_pack(&path).is_none());
         fs::remove_file(path).unwrap();
     }
 

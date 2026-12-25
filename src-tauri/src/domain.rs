@@ -18,6 +18,8 @@ pub struct ModelInfo {
     pub backend: String,
     pub acceleration: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_select_drafter: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub draft_present: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub projector_present: Option<bool>,
