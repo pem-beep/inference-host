@@ -4,7 +4,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
 enum Kind {
     Integer,
@@ -19,7 +19,7 @@ fn present<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Optio
     T::deserialize(d).map(Some)
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(untagged, deny_unknown_fields, rename_all_fields = "camelCase")]
 enum Condition {
     Equals { control: String, equals: Value },
@@ -258,6 +258,36 @@ impl Control {
 }
 
 impl Cli {
+    // A replacement may rename flags or add controls. Existing saved values
+    // must still have the same meaning, including when they are inactive.
+    pub(super) fn preserves_controls(&self, original: &Cli) -> bool {
+        // A new field must not start emitting a fallback flag just because
+        // an older preset already selected its parent (e.g. drafting off).
+        for new in &self.controls {
+            if new.inactive_value.is_some()
+                && let Some(Condition::NotEquals { control, .. }) = &new.when
+                && original.controls.iter().any(|old| &old.id == control)
+                && !original.controls.iter().any(|old| old.id == new.id)
+            {
+                return false;
+            }
+        }
+        original.controls.iter().all(|old| {
+            self.controls.iter().any(|new| {
+                new.id == old.id
+                    && new.kind == old.kind
+                    && new.when == old.when
+                    && new.omit == old.omit
+                    && new.inactive_value == old.inactive_value
+                    && new.min.unwrap_or(f64::MIN) <= old.min.unwrap_or(f64::MIN)
+                    && new.max.unwrap_or(f64::MAX) >= old.max.unwrap_or(f64::MAX)
+                    // Bundled choices can drive host behavior such as vision
+                    // in client configs. A new meaning needs host support.
+                    && new.options == old.options
+            })
+        })
+    }
+
     pub(super) fn validate_controls(&self) -> Result<(), String> {
         let mut ids = BTreeSet::new();
         for (index, control) in self.controls.iter().enumerate() {

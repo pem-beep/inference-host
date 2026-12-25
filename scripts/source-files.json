@@ -76,6 +76,7 @@
   "src-tauri/src/engines/preview.rs",
   "src-tauri/src/engines/installed.rs",
   "src-tauri/src/engines/registry.rs",
+  "src-tauri/src/engines/updates.rs",
   "src-tauri/src/gpu.rs",
   "src-tauri/src/lib.rs",
   "src-tauri/src/main.rs",
