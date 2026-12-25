@@ -13,6 +13,8 @@ Find the app, trusted server executable or local image, model file and desired n
 
 Use the same environment as the launcher. `INFERENCE_HOST_SETTINGS` overrides the settings path. Otherwise use `settings.local.toml` beside the Windows executable or `$XDG_CONFIG_HOME/inference-host/settings.local.toml` on Linux (default `~/.config/inference-host`). Environment variables override file settings. Preserve existing engine IDs, paths, models, logging preferences and presets.
 
+For a requested update to a bundled engine, check **Engines → Definition**. If it shows an `engines/*.json` file, quit the host, back up that file and [update it in place](https://github.com/pem-beep/inference-host/blob/main/docs/ENGINES.md#update-a-bundled-definition). Restart and confirm the file is active. Compare **Inspect command** for an existing preset and a fresh selection. The import commands below require a new ID.
+
 ## Generate and review
 
 Run from the app folder. Use fresh filenames outside model and engine discovery folders. Check exit codes and require JSON output. An older build may open the desktop instead. In that case use **Engines → Add engine** with a reviewed definition and **Runtime → Save current**.

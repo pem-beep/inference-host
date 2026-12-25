@@ -10,6 +10,8 @@ The screenshots use an example library of 31 files across five engines. Filename
 
 Get the archive and `SHA256SUMS` from the [same release](https://github.com/pem-beep/inference-host/releases/latest). Compare the Windows hash from `Get-FileHash .\inference-host-windows-x86_64.zip` in PowerShell with its entry. On Linux, run `sha256sum --check --ignore-missing SHA256SUMS` in the download directory and check for `inference-host-linux-x86_64.tar.gz: OK`.
 
+Extract the whole archive. If it includes `engines/`, keep that folder beside the executable. To upgrade, quit the host and back up edited definitions before copying the new release files. Preserve your local settings, imports and data folder. Compare your edits with the new definitions before reapplying them.
+
 ## Linux desktop
 
 The experimental x86-64 build targets Ubuntu 24.04 with a graphical desktop. The archive includes the app, notices and [engine setup skill](ENGINES.md#set-up-with-an-agent). On Ubuntu 24.04, install the runtime libraries, extract the archive and launch it as your desktop user.
@@ -32,7 +34,7 @@ Linux keeps settings in `~/.config/inference-host/settings.local.toml` and prese
 | `INFERENCE_HOST_DATA_DIR` | Directory for presets and runtime state |
 | `INFERENCE_HOST_MODEL_DIR` | Shared model folder |
 | `INFERENCE_HOST_MODEL_PROFILES` | Local llama.cpp profile file |
-| `INFERENCE_HOST_ENGINE_DIR` | Trusted directory of engine definitions |
+| `INFERENCE_HOST_ENGINE_DIR` | Trusted directory for additional engines with unique IDs |
 
 Existing launchers can keep using the previous variable names. If both names are set, the `INFERENCE_HOST_*` value takes precedence. Empty path overrides are ignored. Settings keys, preset IDs and data locations are unchanged.
 
@@ -82,7 +84,7 @@ On Linux, the tray icon requires a running StatusNotifier host. The window minim
 
 Open **Local setup** while the server is stopped to change the shared model folder or configure another engine. **Save paths** updates `settings.local.toml` and rescans immediately. It leaves your presets and client settings in place.
 
-The Windows portable app keeps `settings.local.toml` and the default `data/inference-host` folder beside the executable. The source launchers use the checkout instead. When updating, quit the host and replace just the executable and license files. Keep your local settings and data folder.
+The Windows portable app keeps `settings.local.toml` and the default `data/inference-host` folder beside the executable. The source launchers use the checkout instead.
 
 For manual setup, copy [settings.toml](../settings.toml) to `settings.local.toml` if the local file is missing. Relative paths resolve beside the settings file. Environment variables take precedence and lock the corresponding fields. If `INFERENCE_HOST_SETTINGS` selects a file with a different name, edit that file directly. Restart after manual edits.
 
@@ -107,6 +109,8 @@ In this example, the Coding preset gives Basalt a 128K context and a 16K output 
 ![Full Runtime page showing the running model, engine settings, saved presets and generation controls](images/runtime-full.png)
 
 ## Engines
+
+For a bundled engine, **Engines** shows the active definition. You can [update one definition](ENGINES.md#update-a-bundled-definition) without rebuilding the app or migrating presets.
 
 To import a [trusted JSON definition](ENGINES.md#try-the-example), stop the runtime and select **Add engine**. Review the sample command, select **Trust and add**, then restart. **Manage engines** lets you hide an entry or remove an import without deleting presets.
 

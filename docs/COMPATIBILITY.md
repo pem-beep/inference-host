@@ -41,6 +41,6 @@ A matching extension makes a file a candidate for an engine. A recognized draft 
 ## Refresh a reference
 
 1. Identify the exact executable or image used by the launch plan. Check its release and help against the maintainer's documentation. For split servers inspect both the wrapper and native engine. Record a source revision when only source is available.
-2. Compare accepted values, omission behavior and conditional arguments with `src/engines.json` and the Rust command builder. Preserve existing presets and flag version-specific differences. Update `src/engineAudit.ts` and the review date with the evidence.
+2. Compare accepted values, omission behavior and conditional arguments with the matching [engine definition](../engines) and the Rust command builder. Preserve existing presets and flag version-specific differences. Update `src/engineAudit.ts` and the review date with the evidence.
 3. Distinguish filename matches, companion files and pack metadata. Test missing files and unknown formats. Keep custom definitions usable without a reference entry.
 4. Run `npm run check`. To verify a specific deployment, start the intended model and request a response. A positive accepted-token count confirms the server used draft tokens. Identifying the algorithm requires engine-specific runtime evidence.

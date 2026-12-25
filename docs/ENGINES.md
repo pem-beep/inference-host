@@ -6,6 +6,21 @@ Restart the host to reread local files. Close the window with **X** or choose **
 
 See the [compatibility guide](COMPATIBILITY.md) for the evidence behind built-in controls and the checks to run when adding one.
 
+## Update a bundled definition
+
+The desktop app reads five [bundled definitions](../engines) from `engines/` beside the running executable. It looks for `basalt.json`, `infernix.json`, `llama.cpp.json`, `ninfer.json` and `strata.json`. Other filenames are ignored. To add a new ID, use [Add engine](#try-the-example) or a [separate trusted folder](#manual-folder-setup).
+
+For a source build, copy `engines/` beside the binary you launch if you want to edit definitions in place. The v0.4.0 release still uses embedded definitions only for these five IDs.
+
+1. Quit Inference Host and back up the file you plan to replace. Trust a definition as you would an executable. Review its arguments against your server's help.
+2. Replace just that file, keeping its exact filename, case-sensitive ID and `version: 1`. For example, edit [`engines/basalt.json`](../engines/basalt.json) to add a [launch control](#custom-launch-controls). No rebuild or preset migration is required.
+3. Relaunch and check **Engines** for the active definition. A missing file uses the copy embedded in the app. If the host rejects a file, it falls back for that engine and reports the issue under **Engine setup issues**.
+4. Check **Runtime diagnostics → Inspect command** for a fresh selection and an existing preset. Start the model and test a request. To roll back, quit, restore the backup and relaunch.
+
+You can rename server flags, add supported KV formats and add optional controls to CLI definitions. Keep the executable key, model extension, loopback endpoint, metrics adapter, generation bindings, reasoning levels and speculation modes. Preserve existing control IDs, types, conditions and choices. Numeric ranges can widen. The host checks compatibility against its embedded copy. Review any settings added by a previous local edit separately.
+
+[Specialized adapters](#scope) still require code for engine-specific behavior. The `--check-engine` command checks new IDs and rejects bundled IDs.
+
 ## Set up with an agent
 
 Give your coding agent the bundled [Inference Host skill](../skills/inference-host/SKILL.md) or copy the `skills/inference-host` folder into its skills directory. The agent needs access to the installed app and your server. For example, ask it to “Add my second llama-server build as Nova and create a preset for my GGUF with 8192 context and one slot. Leave the server stopped.”
@@ -85,7 +100,7 @@ The environment variables apply to this shell and its children. The validation c
 
 For editor suggestions and inline errors, associate your JSON file with the [v1 schema](../schema/engine-v1.schema.json). In a definition under `engines.local/` in this checkout, add `"$schema": "../schema/engine-v1.schema.json"` next to `"version": 1`. The app ignores this editor hint. Omit it when sharing with v0.2.0 or earlier. The host also checks relationships such as whether a default belongs to its list of choices.
 
-The outer object contains `version` (1), `id` and `engine`. Start IDs with an ASCII letter and use letters, digits, dots, hyphens or underscores. The inner object has the same shape as one entry in [the built-in registry](../src/engines.json).
+The outer object contains `version` (1), `id` and `engine`. Start IDs with an ASCII letter and use letters, digits, dots, hyphens or underscores. See the [native CLI example](../examples/engines/example.json) for the full structure.
 
 | Field | Meaning |
 | --- | --- |

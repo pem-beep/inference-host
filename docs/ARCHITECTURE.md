@@ -21,13 +21,14 @@ An independently started server in WSL can be used as an external server if its 
 
 ## Engine extensions
 
-See [Adding an inference engine](ENGINES.md) and the [tested example](../examples/engines/example.json). The desktop loads a single immutable snapshot in `src-tauri/src/engines/registry.rs`. The catalog, preset migration and command builder read that snapshot directly. Bootstrap sends the same entries to React. The browser preview reads only the built-in JSON.
+The [registry](../src-tauri/src/engines/registry.rs) loads one immutable snapshot at startup. Each [bundled definition](../engines) supplies an embedded fallback and a separately replaceable file beside the executable. The host resolves those five IDs first, then adds manual definitions and imports. The catalog, preset migration and command builder read the same snapshot that bootstrap sends to React. The browser preview uses only the JSON in the source tree.
 
 The engine modules have distinct responsibilities.
 
 | Change | Start here |
 | --- | --- |
 | Add a compatible server | One local JSON file based on [the examples](../examples/engines) |
+| Update a bundled definition | [Replace one file](ENGINES.md#update-a-bundled-definition) and restart |
 | Validate capabilities and resolve an executable | [engines.rs](../src-tauri/src/engines.rs) |
 | Add a shared argument token | [arguments.rs](../src-tauri/src/engines/arguments.rs) |
 | Expose a single launch flag | [`cli.controls`](ENGINES.md#custom-launch-controls), validated in [controls.rs](../src-tauri/src/engines/controls.rs) |
