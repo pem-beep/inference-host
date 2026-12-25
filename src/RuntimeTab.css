@@ -21,6 +21,8 @@
 .generation-defaults[open] summary svg:last-child { transform: rotate(90deg); }
 .generation-defaults .panel-body { padding-top: 0; }
 .generation-defaults .field-grid, .field-grid.engine-controls { gap: 16px 14px; }
+.field-grid.engine-options:not(:last-child) { row-gap: 0; }
+.engine-options > :only-child { grid-column: 1 / -1; }
 .engine-controls .field { min-width: 0; overflow-wrap: anywhere; }
 .engine-controls [role="alert"] { color: var(--accent); }
 .generation-field { margin-bottom: 0; }

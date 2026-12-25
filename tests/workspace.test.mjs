@@ -260,17 +260,29 @@ test("production workspace exposes hosting and storage controls", async () => {
     assert.doesNotMatch(setup("Strata"), /Server executable|Model folder/);
     assert.match(setup("NInfer"), /ninfer_helper_image/);
     const { defaultRuntime } = await server.ssrLoadModule("/src/runtimeSettings.ts");
-    const pack = { file: "pack.basalt", id: "pack", backend: "Basalt", acceleration: "DFlash2 + MTP" };
+    const pack = { file: "pack.basalt", id: "pack", backend: "Basalt", acceleration: "DFlash2 + MTP", canSelectDrafter: true };
     const local = { ...data, models: { ...data.models, Basalt: [pack] } };
     const engine = renderToStaticMarkup(createElement(EnginePanel, {
       data: local, runtime: defaultRuntime(local, "Basalt"), dockerNames: null,
     }));
-    assert.match(engine, /Engine default.*DFlash2 \+ MTP/s);
+    assert.match(engine, /Speculative decoding.*Automatic.*DFlash2 \+ MTP/s);
+    assert.match(engine, /KV cache precision.*value="int8" selected="">INT8.*FP16.*NVFP4/s);
+    assert.match(engine, /Vision.*Engine default \(Off\).*Dynamic.*CPU/s);
+    assert.match(engine, /Draft window.*min="2".*max="32".*Reasoning budget/s);
+    assert.doesNotMatch(engine, /spec-readout/);
     assert.match(engine, /KV reservation.*Dynamic.*Reserve tokens.*Reserve all/s);
     assert.doesNotMatch(engine, /Reserved tokens|auto \/ maximize/);
     const edit = (backend, settings) => renderToStaticMarkup(createElement(EnginePanel, {
       data: local, runtime: { ...defaultRuntime(local, backend), ...settings }, dockerNames: null,
     }));
+    const selected = { drafter: "dflash2", draftWindow: 8, vision: "cpu", reasoningBudget: 0 };
+    const tuned = edit("Basalt", { kvType: "nvfp4", controls: selected });
+    assert.match(tuned, /value="nvfp4" selected="">NVFP4.*value="dflash2" selected="">DFlash2.*value="8".*value="cpu" selected="">CPU.*value="0"/s);
+    const off = edit("Basalt", { controls: { ...selected, drafter: "off" } });
+    assert.doesNotMatch(off, /Draft window|engine-control-draftWindow/);
+    const unavailable = edit("Basalt", { model: "unverified.basalt", controls: selected });
+    assert.match(unavailable, /Choose Automatic or Off/);
+    assert.match(unavailable, /value="mtp" disabled/);
     const reserved = edit("Basalt", { context: 65536, concurrency: 2, kvPool: 12345 });
     assert.match(reserved, /Reserved tokens.*type="number"[^>]*max="131072"[^>]*value="12345"/s);
     assert.match(edit("Basalt", { kvPool: "full" }), /value="full" selected=""/);
@@ -367,8 +379,9 @@ test("production workspace exposes hosting and storage controls", async () => {
     const { engineCapabilities } = await server.ssrLoadModule("/src/Inventory.tsx");
     const basalt = engineCapabilities("Basalt", data.capabilities.Basalt, pack);
     assert.equal(basalt.evidence, "DFlash2 + MTP in pack");
-    assert.deepEqual(basalt.kv, ["INT8"]);
-    assert.deepEqual(basalt.methods, []);
+    assert.deepEqual(basalt.kv, ["INT8", "FP16", "NVFP4"]);
+    assert.deepEqual(basalt.methods, ["DFlash2", "MTP"]);
+    assert.deepEqual(engineCapabilities("Basalt", data.capabilities.Basalt, { ...pack, canSelectDrafter: false }).methods, []);
     const llama = data.capabilities["llama.cpp"];
     const glimmer = { acceleration: "DFlash2", runtimeDefaults: { context: 131072 } };
     const draft = engineCapabilities("llama.cpp", llama, glimmer);
@@ -385,7 +398,7 @@ test("production workspace exposes hosting and storage controls", async () => {
       assert.match(pair.reference.source, /f280b2698/);
       assert.match(pair.evidence, draftPresent ? /found/ : /missing/);
     }
-    assert.equal(engineCapabilities("Basalt", data.capabilities.Basalt, pack).speculation, "Engine default");
+    assert.equal(basalt.speculation, "Automatic · Off · DFlash2 · MTP");
     const { default: docker } = await server.ssrLoadModule("/examples/engines/docker.json");
     const container = engineCapabilities(docker.id, docker.engine);
     assert.deepEqual(container.kv, []);

@@ -5,6 +5,7 @@ import example from "../examples/engines/example.json" with { type: "json" };
 import { engineIds, previewCapabilities } from "../src/engines.ts";
 import {
   defaultRuntime,
+  controlActive,
   selectRuntimeModel,
   needsSetup,
   enginePathKey,
@@ -55,6 +56,34 @@ test("generation destinations match the five launch adapters and optional overri
   const restored = settingsForStatus(data, { preset: { runtime: selection, generation: generationDefaults } });
   assert.deepEqual(restored.runtime.generationOverrides, ["{temperature}"]);
   assert.equal(defaultRuntime(data, "llama.cpp").generationOverrides, undefined);
+});
+
+test("a conditional control reads only explicit parent selections, including false", () => {
+  const control = { when: { control: "toString", equals: false } };
+  assert.equal(controlActive(control, {}), false);
+  assert.equal(controlActive(control, { controls: { toString: false } }), true);
+  assert.equal(controlActive({ when: { control: "mode", notEquals: "slow" } }, {}), true);
+});
+
+test("Basalt retains hidden draft settings across saves and reconnects without adding flags to old presets", () => {
+  const data = hostData();
+  const cap = data.capabilities.Basalt;
+  const window = cap.cli.controls.find(c => c.id === "draftWindow");
+  const old = defaultRuntime(data, "Basalt");
+  assert.equal(old.kvType, "int8");
+  assert.equal(old.controls, undefined);
+  assert.equal(speculationSetting(old, cap), "Automatic");
+  assert.equal(controlActive(window, old), true);
+  const tuned = setEngineControl(setEngineControl(old, "draftWindow", 8), "drafter", "mtp");
+  const off = setEngineControl(tuned, "drafter", "off");
+  const preset = JSON.parse(JSON.stringify({ schemaVersion: 1, name: "Round trip", runtime: off, generation: generationDefaults }));
+  const restored = settingsForStatus(data, { preset }).runtime;
+  assert.equal(controlActive(window, restored), false);
+  assert.equal(speculationSetting(restored, cap), "Off");
+  const active = setEngineControl(restored, "drafter", "dflash2");
+  assert.equal(controlActive(window, active), true);
+  assert.equal(speculationSetting(active, cap), "DFlash2 · window 8");
+  assert.deepEqual(settingsForPreset(data, { runtime: old }).controls, undefined);
 });
 
 test("a local definition controls its own optional and fixed generation bindings", () => {
