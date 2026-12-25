@@ -104,6 +104,7 @@ export interface RuntimeStatus {
   backend: Backend | null;
   model: string | null;
   message: string;
+  warnings?: string[];
   preset: Preset | null;
   /** When the host last brought the runtime to "ready" (ISO-8601 UTC). */
   startedAt: string | null;

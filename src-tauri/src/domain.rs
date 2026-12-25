@@ -102,6 +102,9 @@ pub struct RuntimeStatus {
     pub backend: Option<String>,
     pub model: Option<String>,
     pub message: String,
+    /// Host notices for this launch, independent of raw server log capture.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
     pub preset: Option<Preset>,
     /// When the host last brought the runtime to "ready" (ISO-8601 UTC).
     /// Requests served before this time cannot be attributed to this preset.
@@ -116,6 +119,7 @@ impl Default for RuntimeStatus {
             backend: None,
             model: None,
             message: "Runtime is offline".into(),
+            warnings: Vec::new(),
             preset: None,
             started_at: None,
         }

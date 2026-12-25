@@ -60,7 +60,7 @@ impl RuntimeInner {
         true
     }
 
-    fn transition(&mut self, generation: u64, status: RuntimeStatus) -> bool {
+    fn transition(&mut self, generation: u64, mut status: RuntimeStatus) -> bool {
         if self.generation != generation
             || self.status.phase == "stopping"
             || (status.phase == "ready" && self.status.phase != "starting")
@@ -70,7 +70,17 @@ impl RuntimeInner {
         self.retry_readiness = status.phase == "failed"
             && self.status.phase == "starting"
             && self.owned.is_some();
+        status.warnings = std::mem::take(&mut self.status.warnings);
         self.status = status;
+        true
+    }
+
+    // Keep server output, paths and parser errors out of host notices.
+    fn warn(&mut self, generation: u64, warning: String) -> bool {
+        if self.generation != generation || self.status.warnings.contains(&warning) {
+            return false;
+        }
+        self.status.warnings.push(warning);
         true
     }
 
@@ -147,6 +157,7 @@ impl RuntimeSupervisor {
                 backend: Some(preset.runtime.backend.clone()),
                 model: Some(preset.runtime.model.clone()),
                 message: "Starting runtime".into(),
+                warnings: Vec::new(),
                 preset: Some(preset.clone()),
                 started_at: None,
             };
@@ -198,10 +209,12 @@ impl RuntimeSupervisor {
             }
             write_saved(&paths.runtime_state, &saved)
         };
-        if let Err(error) = save_result {
-            self.push_log(
+        if save_result.is_err() {
+            self.warn(
                 &app,
-                format!("Warning: runtime reconnection state was not saved: {error}"),
+                generation,
+                "Could not save reconnection state. Stop the runtime before closing Inference Host."
+                    .into(),
             )
             .await;
         }
@@ -241,6 +254,7 @@ impl RuntimeSupervisor {
                     backend: Some(preset.runtime.backend.clone()),
                     model: Some(preset.runtime.model.clone()),
                     message: message.into(),
+                    warnings: Vec::new(),
                     preset: Some(preset.clone()),
                     started_at: Some(now_iso()),
                 },
@@ -253,26 +267,31 @@ impl RuntimeSupervisor {
             self.push_log(app, "Runtime is ready".into()).await;
         }
 
+        let targets = model_targets::targets(paths);
         if ready == endpoint::Ready::ServerAssigned {
-            self.push_log(
-                app,
-                "Server uses its own model ID. Skipped client updates.".into(),
-            )
-            .await;
+            if !targets.is_empty() {
+                self.warn(
+                    app,
+                    generation,
+                    "The server assigned a different model ID. Client updates were skipped.".into(),
+                )
+                .await;
+            }
             return Ok(());
         }
-        for target in model_targets::targets(paths) {
-            if let Err(error) = target.write(preset) {
-                self.push_log(
+        for target in targets {
+            if target.write(preset).is_err() {
+                self.warn(
                     app,
+                    generation,
                     format!(
-                        "Warning: {} model config was not updated: {error}",
+                        "Could not update {}. Check its model configuration and file permissions.",
                         target.name
                     ),
                 )
                 .await;
             } else if matches!(kind, StartKind::New) {
-                self.push_log(app, format!("Updated {}", target.path.display()))
+                self.push_log(app, format!("Updated {} model configuration", target.name))
                     .await;
             }
         }
@@ -312,9 +331,15 @@ impl RuntimeSupervisor {
 
         let mut inner = self.inner.lock().await;
         // The launcher can exit before all of its workers have stopped.
-        if let Err(error) = result {
+        if result.is_err() {
             inner.status.phase = "failed".into();
-            inner.status.message = format!("Could not stop runtime: {error}");
+            inner.status.message = "Could not confirm runtime shutdown.".into();
+            let generation = inner.generation;
+            inner.warn(
+                generation,
+                "Check for remaining server processes or containers before starting another runtime."
+                    .into(),
+            );
             let message = inner.status.message.clone();
             drop(inner);
             self.emit_status(&app).await;
@@ -381,6 +406,7 @@ impl RuntimeSupervisor {
                 backend: current.backend,
                 model: current.model,
                 message: message.clone(),
+                warnings: Vec::new(),
                 preset: current.preset,
                 started_at: None,
             },
@@ -395,6 +421,12 @@ impl RuntimeSupervisor {
         }
         self.emit_status(app).await;
         true
+    }
+
+    async fn warn(&self, app: &AppHandle, generation: u64, warning: String) {
+        if self.inner.lock().await.warn(generation, warning) {
+            self.emit_status(app).await;
+        }
     }
 
     async fn emit_status(&self, app: &AppHandle) {
@@ -434,6 +466,28 @@ mod tests {
         assert!(!inner.transition(1, ready()));
         assert!(inner.owned.is_some());
         assert!(inner.transition(2, ready()));
+    }
+
+    #[test]
+    fn host_warnings_survive_ready_and_exit_without_log_capture() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("no-logs"), "").unwrap();
+        let mut inner = owned("starting");
+        inner.logs = LogBuffer::from_directory(dir.path());
+        assert!(inner.warn(2, "Reconnection state unavailable".into()));
+        assert!(inner.transition(2, ready()));
+        assert!(inner.warn(2, "Pi update failed".into()));
+        assert!(!inner.warn(2, "Pi update failed".into()));
+        assert!(!inner.warn(1, "Old launch".into()));
+        assert!(inner.record_exit(2, "exited"));
+        assert_eq!(
+            inner.status.warnings,
+            ["Reconnection state unavailable", "Pi update failed"]
+        );
+        let status = serde_json::to_value(&inner.status).unwrap();
+        assert_eq!(status["warnings"][1], "Pi update failed");
+        let stopped = serde_json::to_value(RuntimeStatus::default()).unwrap();
+        assert!(stopped.get("warnings").is_none());
     }
 
     #[test]

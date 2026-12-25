@@ -114,6 +114,7 @@ impl RuntimeSupervisor {
                     backend: None,
                     model,
                     message,
+                    warnings: Vec::new(),
                     preset: None,
                     started_at: None,
                 };
@@ -179,6 +180,7 @@ fn status_for_reconnect(saved: &SavedRuntime, ready: bool, generation: u64) -> R
             "Reconnected to the runtime process. Waiting for the model.".into()
         },
         preset: Some(saved.preset.clone()),
+        warnings: Vec::new(),
         // The original start time is unknown on reconnect.
         started_at: ready.then(now_iso),
     }

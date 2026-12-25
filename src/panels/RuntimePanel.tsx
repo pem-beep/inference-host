@@ -116,6 +116,9 @@ export function RuntimePanel({
           <span>{check.error}</span>
           <button type="button" onClick={check.retry}>Check again</button>
         </div>}
+      {status.warnings?.map(warning => (
+        <div className="launch-issue" role="status" key={warning}><span>{warning}</span></div>
+      ))}
       <output className="action-output" hidden={!output}>{output}</output>
 
       <div className="runtime-footer">
